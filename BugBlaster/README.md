@@ -1,6 +1,6 @@
 # BugBlaster
 
-Juego 2D para aprender Python: corres, saltas y disparas, y resuelves retos de código para mejorar a tu robot.
+Juego 2D para aprender Python: corres, saltas y disparas, y resuelves retos de código para mejorar tu robot.
 
 ## Jugar
 
