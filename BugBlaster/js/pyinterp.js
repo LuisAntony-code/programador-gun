@@ -474,3 +474,4 @@ function correr(codigo, opciones = {}) {
 
 const PyMini = { run: correr };
 if (typeof module !== 'undefined') module.exports = PyMini;
+

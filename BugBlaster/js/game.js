@@ -642,3 +642,4 @@ G.completeLevel = function () {
   };
   if (G.hooks.onComplete) G.hooks.onComplete(G.report);
 };
+

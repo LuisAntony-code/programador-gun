@@ -253,3 +253,4 @@ function solutionSubmission(reto) {
 
 const Challenges = { LIST, byId, validate, expectedOutput, starterFor, solutionSubmission, friendlyError, normOut: limpiar, BLANK };
 if (typeof module !== 'undefined') module.exports = Challenges;
+

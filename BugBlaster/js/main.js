@@ -192,3 +192,4 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && G.s
 
 mostrar('title');
 window.BB = { game: G, Save, showScreen: mostrar, startWorld: empezarMundo };
+

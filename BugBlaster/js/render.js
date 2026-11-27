@@ -295,3 +295,4 @@ function dibujarHud() {
   if (p.dead) { rect(0, 0, ANCHO, ALTO, 'rgba(80,0,10,0.35)'); texto('💥 ¡Bug aplastado!', ANCHO / 2, ALTO / 2, '#fff', 'bold 34px ' + SANS, 'center'); }
   if (p.inv > 0.7) rect(0, 0, ANCHO, ALTO, `rgba(255,0,0,${(p.inv - 0.7) * 0.5})`);
 }
+
