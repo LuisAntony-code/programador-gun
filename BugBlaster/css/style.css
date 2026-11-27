@@ -1,4 +1,3 @@
-/* BugBlaster — estilos de menús y de las terminales de hackeo. */
 :root {
   --bg: #060d1a; --panel: #0d1727; --panel2: #121f35; --line: #25405f;
   --text: #e8f1ff; --muted: #8fa6c4; --accent: #39d0ff; --good: #7dff9b; --bad: #ff6b7d; --gold: #ffd36b;
@@ -12,7 +11,6 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 code, pre, kbd { font-family: var(--mono); }
 kbd { background: #1c2c45; border: 1px solid #3a5679; border-bottom-width: 3px; border-radius: 5px; padding: 1px 6px; font-size: .85em; }
 
-/* ---------- pantallas (menús) ---------- */
 #screens { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 #screens.on { pointer-events: auto; background: radial-gradient(ellipse at 50% 30%, rgba(14, 40, 78, .94), rgba(3, 7, 16, .97)); display: flex; align-items: center; justify-content: center; overflow: auto; }
 .rain { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -46,7 +44,6 @@ kbd { background: #1c2c45; border: 1px solid #3a5679; border-bottom-width: 3px; 
 .btn.pulse { animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(255, 211, 107, .35); border-color: var(--gold); } }
 
-/* mundos */
 .wgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 8px 0 16px; }
 .wcard { background: linear-gradient(180deg, #112038, #0b1626); border: 1px solid var(--accent); border-radius: 14px; padding: 16px 12px; box-shadow: 0 0 24px -10px var(--accent); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .wcard.locked { filter: grayscale(.85); opacity: .65; border-color: var(--line); box-shadow: none; }
@@ -62,14 +59,12 @@ kbd { background: #1c2c45; border: 1px solid #3a5679; border-bottom-width: 3px; 
 .story { color: #d5e4fa; font-size: 17px; line-height: 1.5; margin: 6px 0; }
 .hint2 { color: var(--muted); font-size: 14px; margin: 12px 0 0; }
 
-/* código */
 pre { margin: 0; }
 .code { background: #070e1b; border: 1px solid #1d3552; border-radius: 10px; padding: 12px 14px; font-size: 16px; line-height: 1.55; color: #dbe9ff; text-align: left; overflow: auto; white-space: pre; tab-size: 4; }
 .code.py .k, .t-k { color: #ff7ab8; } .t-s, .code.py .s { color: #a5e075; } .t-n, .code.py .n { color: #ffb86c; }
 .t-c { color: #6b8099; font-style: italic; } .t-f { color: #6cd0ff; } .t-b { color: #ffd36b; font-weight: 700; }
 .code.sol { margin-top: 6px; border-color: #7a6a1f; }
 
-/* opciones */
 .opts { display: grid; gap: 8px; text-align: left; }
 .opt { display: flex; justify-content: space-between; align-items: center; gap: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
 .opt small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; max-width: 520px; }
@@ -81,13 +76,11 @@ pre { margin: 0; }
 .toggle.on { background: #1b6f4c; border-color: var(--good); } .toggle.on i { left: 27px; background: var(--good); }
 input[type=range] { accent-color: var(--accent); width: 180px; }
 
-/* ayuda */
 .helpgrid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; text-align: left; }
 .helpgrid table { border-collapse: collapse; width: 100%; } .helpgrid td { padding: 6px 4px; border-bottom: 1px solid #1a2d48; font-size: 14.5px; } .helpgrid td:first-child { white-space: nowrap; }
 .helpgrid p { color: #cfe0f7; line-height: 1.5; margin: 6px 0; }
 @media (max-width: 760px) { .helpgrid { grid-template-columns: 1fr; } }
 
-/* fin de nivel */
 .win h2 { color: var(--accent); }
 .bigstars { color: var(--gold); font-size: 56px; letter-spacing: 8px; text-shadow: 0 0 24px rgba(255, 211, 107, .6); }
 .stats { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin: 8px 0 14px; }
@@ -95,7 +88,6 @@ input[type=range] { accent-color: var(--accent); width: 180px; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; text-align: left; } @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
 .inst { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .inst li { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; } .inst code { display: block; color: #a5e075; font-size: 13px; margin-top: 2px; }
 
-/* ---------- terminal de hackeo (retos) ---------- */
 #challenge { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 14, .55); backdrop-filter: blur(2px); padding: 10px; }
 .cpanel { width: min(860px, 98vw); max-height: 97vh; overflow: auto; background: linear-gradient(180deg, #0e1a2e, #09121f); border: 2px solid var(--accent); border-radius: 14px; box-shadow: 0 0 50px -8px var(--accent), inset 0 0 40px rgba(0, 0, 0, .35); padding: 14px 18px 12px; animation: pop .18s ease-out; }
 @keyframes pop { from { transform: scale(.94); opacity: 0; } }

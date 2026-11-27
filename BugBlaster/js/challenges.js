@@ -1,14 +1,3 @@
-// =====================================================================
-//  Los retos de programación (Python) y cómo se revisan.
-//  Tipos de reto:
-//    completar → rellena el hueco «___»
-//    ordenar   → ordena las líneas para que el programa dé la salida pedida
-//    predecir  → ¿qué imprimirá este código?
-//    escribir  → escribe (o corrige) código; se prueba con casos de prueba
-//  Siempre se EJECUTA el código con PyMini: no se comparan textos "de memoria".
-//  skill (dificultad): 0 = guiado, 1 = normal, 2 = experto
-// =====================================================================
-// En el navegador PyMini ya existe; en Node (pruebas) hay que cargarlo
 const Py = typeof require !== 'undefined' ? require('./pyinterp.js') : PyMini;
 const BLANK = '___';
 
@@ -176,26 +165,21 @@ const LIST = [
 const byId = {};
 LIST.forEach((reto) => { byId[reto.id] = reto; });
 
-// Quita espacios al final de cada línea y saltos de línea sobrantes
 const limpiar = (texto) => String(texto).replace(/\r/g, '').split('\n').map((l) => l.trimEnd()).join('\n').replace(/^\n+|\n+$/g, '');
 
-// «Línea 3: mensaje»
 function friendlyError(error) {
   return error ? (error.line ? `Línea ${error.line}: ` : '') + error.msg : '';
 }
 
-// Lo que debe imprimir un reto (en «predecir» se calcula ejecutando el código)
 function expectedOutput(reto) {
   if (reto.type === 'predecir') return limpiar(Py.run(reto.code).output);
   return reto.expectOut == null ? null : limpiar(reto.expectOut);
 }
 
-// Código inicial del editor según la dificultad
 function starterFor(reto, skill) {
   return (reto.starter || [])[skill] || '';
 }
 
-// Ejecuta un código y revisa que imprima lo esperado
 function revisarSalida(codigo, esperado) {
   const r = Py.run(codigo);
   if (!r.ok) return { ok: false, error: r.error, output: r.output, message: friendlyError(r.error) };
@@ -204,7 +188,6 @@ function revisarSalida(codigo, esperado) {
   return { ok, output: r.output, message };
 }
 
-// Revisa un reto de «escribir»: requisitos + todos los casos de prueba
 function revisarCodigo(reto, codigo) {
   if (!codigo.replace(/#.*$/gm, '').trim()) return { ok: false, message: 'Escribe tu código en el editor.' };
   if (codigo.includes(BLANK)) return { ok: false, message: 'Todavía quedan huecos «___» por rellenar.' };
@@ -236,7 +219,6 @@ function revisarCodigo(reto, codigo) {
   return { ok, results, output: primeraSalida, error: primerError, message };
 }
 
-// Revisa la respuesta del jugador. resp = { value } | { lines } | { code }
 function validate(reto, resp) {
   if (reto.type === 'completar') {
     const valor = String(resp.value === undefined ? '' : resp.value).trim();
@@ -262,7 +244,6 @@ function validate(reto, resp) {
   return revisarCodigo(reto, String(resp.code || ''));
 }
 
-// La respuesta correcta, en el formato de validate() (para las pruebas)
 function solutionSubmission(reto) {
   if (reto.type === 'completar') return { value: reto.solution };
   if (reto.type === 'predecir') return { value: expectedOutput(reto) };

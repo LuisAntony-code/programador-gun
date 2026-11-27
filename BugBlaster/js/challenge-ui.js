@@ -1,14 +1,8 @@
-// =====================================================================
-//  La terminal de hackeo: la ventana donde el jugador resuelve un reto.
-//  Se abre sobre el juego y al cerrarse devuelve
-//  { solved, attempts, hints, usedSolution }
-// =====================================================================
 const MODOS = ['Guiado', 'Normal', 'Experto'];
 const $ = (selector) => document.querySelector(selector);
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const mezclar = (lista) => lista.slice().sort(() => Math.random() - 0.5);
 
-// Colorea el código de Python (comentarios, textos, números, palabras clave)
 function resaltar(codigo) {
   const re = /(#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\b(\d+(?:\.\d+)?)\b|\b(def|if|elif|else|for|while|in|return|and|or|not|True|False|None|break|continue|pass)\b|\b(print|range|len|int|str|float|sum|min|max|abs)\b|(___)/g;
   const clases = ['', 'c', 's', 'n', 'k', 'f', 'b'];
@@ -72,10 +66,6 @@ function cerrar(resuelto) {
   e.hecho({ solved: resuelto, attempts: e.intentos, hints: e.pistas, usedSolution: e.usoSolucion, id: e.reto.id });
 }
 
-// ---------------------------------------------------------------------
-// Los 4 tipos de reto: cada uno arma su parte de la ventana
-// ---------------------------------------------------------------------
-// Botones con las opciones; al elegir una se llama a alElegir(valor)
 function opciones(lista, alElegir) {
   $('.cbody').insertAdjacentHTML('beforeend', `<div class="choices">${mezclar(lista).map((o) => `<button class="choice" data-v="${esc(o)}"><code>${esc(o)}</code></button>`).join('')}</div>`);
   document.querySelectorAll('.choice').forEach((boton) => {
@@ -87,7 +77,6 @@ function opciones(lista, alElegir) {
     };
   });
 }
-// Caja donde se escribe la respuesta (modo experto)
 function cajaTexto(alCambiar) {
   const caja = $('#ans');
   caja.oninput = () => alCambiar(caja.value);
@@ -165,9 +154,6 @@ function cuerpoEscribir(reto, skill, cuerpo) {
   estado.respuesta = () => ({ code: editor.value });
 }
 
-// ---------------------------------------------------------------------
-// Comprobar la respuesta y dar pistas
-// ---------------------------------------------------------------------
 function comprobar() {
   if (!estado || estado.resuelto) return;
   const { reto } = estado;

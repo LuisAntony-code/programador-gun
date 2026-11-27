@@ -1,4 +1,3 @@
-// Pruebas del mini-intérprete de Python. Ejecutar:  node BugBlaster/tests/interp.test.js
 const assert = require('assert');
 const PyMini = require('../js/pyinterp.js');
 

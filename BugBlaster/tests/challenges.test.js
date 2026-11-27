@@ -1,5 +1,3 @@
-// Verifica que cada reto sea resoluble (su solución pasa) y que las respuestas
-// incorrectas típicas NO pasen. Ejecutar:  node BugBlaster/tests/challenges.test.js
 const assert = require('assert');
 const C = require('../js/challenges.js');
 const PyMini = require('../js/pyinterp.js');

@@ -1,19 +1,9 @@
-// =====================================================================
-//  PyMini: un mini-intérprete de Python (versión sencilla)
-//  Lee el código del jugador y lo ejecuta de verdad, con errores en español.
-//  Funciona en 3 pasos:  1) leerTokens  2) parsear  3) ejecutar
-//  Soporta: variables, números, textos, listas, if/elif/else, while, for,
-//  def/return, f-strings y funciones básicas (print, len, range, str, int...)
-// =====================================================================
-
-// Los decimales se guardan "envueltos" para distinguir 2 de 2.0
 class Dec { constructor(n) { this.n = n; } }
 
 const tiene = (obj, clave) => Object.prototype.hasOwnProperty.call(obj, clave);
 const esNumero = (x) => typeof x === 'number' || x instanceof Dec || typeof x === 'boolean';
 const valor = (x) => (x instanceof Dec ? x.n : Number(x));
 
-// Lanza un error de Python con tipo, mensaje y línea
 function fallo(tipo, mensaje, linea) {
   const e = new Error(mensaje);
   e.tipo = tipo;
@@ -21,7 +11,6 @@ function fallo(tipo, mensaje, linea) {
   throw e;
 }
 
-// Cómo se ve un valor al imprimirlo
 function repr(x) {
   if (x === null) return 'None';
   if (x === true) return 'True';
@@ -45,9 +34,6 @@ function tipoEs(x) {
 
 const verdadero = (x) => (x instanceof Dec ? x.n !== 0 : Array.isArray(x) ? x.length > 0 : Boolean(x));
 
-// ---------------------------------------------------------------------
-// PASO 1: convertir el texto en "tokens" (palabras, números, símbolos)
-// ---------------------------------------------------------------------
 const PALABRAS = ['if', 'elif', 'else', 'while', 'for', 'in', 'def', 'return', 'pass', 'break', 'continue', 'and', 'or', 'not'];
 const NO_SOPORTADAS = ['import', 'from', 'class', 'try', 'except', 'with', 'lambda', 'global', 'del', 'raise'];
 const PIEZA = /\s*(?:(#.*)|(\d+\.\d+|\d+)|(f?"[^"]*"|f?'[^']*')|([A-Za-z_À-ɏ][\wÀ-ɏ]*)|(\*\*=|\/\/=|==|!=|<=|>=|\+=|-=|\*=|\/=|%=|\/\/|\*\*|[-+*\/%<>=()\[\],:.]))/y;
@@ -61,7 +47,6 @@ function leerTokens(codigo) {
     const linea = i + 1;
     if (fila.trim() === '' || fila.trim()[0] === '#') return; // vacía o comentario
 
-    // Sangría: cuántos espacios hay al inicio
     const espacios = fila.match(/^[ \t]*/)[0].replace(/\t/g, '    ').length;
     if (espacios > niveles[niveles.length - 1]) {
       niveles.push(espacios);
@@ -73,7 +58,6 @@ function leerTokens(codigo) {
     }
     if (espacios !== niveles[niveles.length - 1]) fallo('IndentationError', 'La sangría (los espacios al inicio) no coincide con la de ningún bloque anterior.', linea);
 
-    // Piezas de la línea
     PIEZA.lastIndex = 0;
     while (fila.slice(PIEZA.lastIndex).trim() !== '') {
       const desde = PIEZA.lastIndex;
@@ -97,9 +81,6 @@ function leerTokens(codigo) {
   return tokens;
 }
 
-// ---------------------------------------------------------------------
-// PASO 2: construir el "árbol" del programa (qué instrucciones hay)
-// ---------------------------------------------------------------------
 const NIVELES = [['or'], ['and'], null, ['+', '-'], ['*', '/', '//', '%']]; // el nivel 2 son las comparaciones
 const COMPARADORES = ['==', '!=', '<', '>', '<=', '>=', 'in'];
 
@@ -111,7 +92,6 @@ function parsear(tokens, soloExpresion) {
   const esPal = (v) => ver().t === 'nombre' && ver().v === v;
   const error = (msg, linea) => fallo('SyntaxError', msg, linea || ver().linea || tokens[p - 1].linea);
 
-  // --- Expresiones (de menor a mayor prioridad) ---
   function binaria(nivel) {
     if (nivel === NIVELES.length) return potencia();
     if (nivel === 2) return comparacion();
@@ -123,7 +103,6 @@ function parsear(tokens, soloExpresion) {
     }
     return a;
   }
-  // a < b < c  funciona como en Python (se revisan todas las comparaciones)
   function comparacion() {
     if (esPal('not')) { const k = tomar(); return { t: 'no', e: comparacion(), linea: k.linea }; }
     const izq = binaria(3);
@@ -184,7 +163,6 @@ function parsear(tokens, soloExpresion) {
   }
   const expresion = () => binaria(0);
 
-  // --- Instrucciones ---
   function bloque() {
     if (!esOp(':')) error('Falta el signo «:» al final de la línea.', tokens[p - 1].linea);
     const dosPuntos = tomar();
@@ -264,7 +242,6 @@ function parsear(tokens, soloExpresion) {
     return s;
   }
 
-  // f"vida: {vida}"  →  partes de texto y expresiones
   function partirFstring(texto, linea) {
     return texto.split(/(\{[^}]*\})/).filter((x) => x !== '').map((parte) => {
       if (parte[0] !== '{') return { texto: parte };
@@ -280,15 +257,11 @@ function parsear(tokens, soloExpresion) {
   return programa;
 }
 
-// ---------------------------------------------------------------------
-// PASO 3: ejecutar el programa
-// ---------------------------------------------------------------------
 function correr(codigo, opciones = {}) {
   const salida = [];
   const global = {}; // variables del programa
   let pasos = 0, profundidad = 0, letras = 0;
 
-  // Cada instrucción cuenta como un "paso": así un bucle infinito se detiene
   function paso(linea) {
     if (++pasos > 40000) fallo('Timeout', 'Tu programa tardó demasiado y se detuvo: puede haber un bucle que nunca termina. Revisa que la condición del while llegue a ser falsa.', linea);
   }
@@ -298,7 +271,6 @@ function correr(codigo, opciones = {}) {
     salida.push(texto);
   }
 
-  // Sugerencia «¿Quisiste decir…?» usando cuántas letras cambian
   function distancia(a, b) {
     const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
     for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -315,7 +287,6 @@ function correr(codigo, opciones = {}) {
     fallo('NameError', `No existe nada llamado «${nombre}».${pista}`, linea);
   }
 
-  // Funciones que Python ya trae
   const integradas = {
     print: (a) => { escribir(a.map(aTexto).join(' ') + '\n'); return null; },
     len: ([x], l) => (typeof x === 'string' || Array.isArray(x) ? x.length : fallo('TypeError', `len() no funciona con ${tipoEs(x)}.`, l)),
@@ -340,7 +311,6 @@ function correr(codigo, opciones = {}) {
     input: (a, l) => fallo('RuntimeError', 'input() no está disponible dentro del juego: los datos ya vienen dados en cada reto.', l),
   };
 
-  // Operaciones aritméticas (+ - * / // % **)
   function operar(op, a, b, linea) {
     if (op === '+' && typeof a === 'string' && typeof b === 'string') return a + b;
     if (op === '+' && Array.isArray(a) && Array.isArray(b)) return a.concat(b);
@@ -439,7 +409,6 @@ function correr(codigo, opciones = {}) {
     lista[posicion(lista, evaluar(destino.i, ambito), destino.linea)] = v;
   }
 
-  // Ejecuta una lista de instrucciones. Devuelve una señal si hay return/break/continue
   function ejecutar(lista, ambito) {
     for (const s of lista) {
       const r = una(s, ambito);
@@ -481,7 +450,6 @@ function correr(codigo, opciones = {}) {
     }
   }
 
-  // ----- Correr el programa -----
   const desfase = opciones.lineOffset || 0;
   const traducir = (e) => {
     if (!e.tipo) throw e; // error nuestro (no del jugador)
@@ -497,7 +465,6 @@ function correr(codigo, opciones = {}) {
     ok: !error,
     output: salida.join(''),
     error,
-    // Evalúa una expresión (por ejemplo danio(10, True)) con las variables del programa
     evalExpr(texto) {
       try { return { ok: true, value: repr(evaluar(parsear(leerTokens(texto), true), global)) }; }
       catch (e) { return { ok: false, error: traducir(e) }; }

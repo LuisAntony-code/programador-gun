@@ -1,5 +1,3 @@
-// Prueba de la interfaz de retos: resuelve TODOS los retos con el DOM real
-// (clics, tarjetas, escritura) en los 3 niveles de dificultad, y prueba errores y pistas.
 const { chromium } = require('playwright');
 const path = require('path');
 
@@ -52,7 +50,6 @@ const path = require('path');
     }
   }
 
-  // Cada opción (incluidas las que llevan comillas) debe poder elegirse y quedar escrita en el hueco
   for (const id of ids) {
     const info = await page.evaluate((id) => { const c = Challenges.byId[id]; return { type: c.type, choices: c.choices || [] }; }, id);
     if (info.type !== 'completar' || !info.choices.length) continue;
@@ -65,7 +62,6 @@ const path = require('path');
     await page.keyboard.press('Escape');
   }
 
-  // Camino de error + pistas + solución en un reto de escribir
   await page.evaluate(() => { window.__res = null; ChallengeUI.open(Challenges.byId.w2c, { skill: 1, world: Levels.WORLDS[1], done: (r) => { window.__res = r; } }); });
   await page.fill('#ed', 'print("peligro")');
   await page.click('#runBtn');
@@ -78,7 +74,6 @@ const path = require('path');
   await page.click('#runBtn');
   await page.waitForTimeout(100);
   if (!/:/.test(await page.textContent('.cfeedback'))) fail('el error de sintaxis debe mencionar «:»');
-  // 3er intento fallido → pista automática
   await page.click('#runBtn'); await page.waitForTimeout(100);
   if ((await page.locator('.hint').count()) < 1) fail('al 3er fallo debía aparecer una pista automática');
   await page.click('#hintBtn'); await page.click('#hintBtn');

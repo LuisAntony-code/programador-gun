@@ -1,6 +1,3 @@
-// =====================================================================
-//  Sonidos sencillos hechos con WebAudio (no usa archivos de sonido)
-// =====================================================================
 let audio = null;
 let volumen = 0.6;
 let silencio = false;
@@ -12,7 +9,6 @@ function iniciarAudio() {
   return audio;
 }
 
-// Un pitido: frecuencia, duración, forma de onda, volumen, frecuencia final y espera
 function tono(freq, dur, tipo = 'square', vol = 0.08, hasta = 0, espera = 0) {
   if (silencio || !iniciarAudio()) return;
   const t0 = audio.currentTime + espera;
@@ -29,7 +25,6 @@ function tono(freq, dur, tipo = 'square', vol = 0.08, hasta = 0, espera = 0) {
   osc.stop(t0 + dur);
 }
 
-// Un golpe de ruido (explosiones, disparos fuertes)
 function ruido(dur, vol = 0.2) {
   tono(100, dur, 'sawtooth', vol, 30);
   tono(60, dur, 'square', vol / 2, 20);
@@ -61,7 +56,7 @@ const SONIDOS = {
 };
 
 const Sound = {
-  play(nombre) { try { SONIDOS[nombre](); } catch (e) { /* sin audio */ } },
+  play(nombre) { try { SONIDOS[nombre](); } catch (e) {} },
   resume() { if (iniciarAudio() && audio.state === 'suspended') audio.resume().catch(() => {}); },
   setVolume(v) { volumen = v; },
   setMuted(m) { silencio = !!m; },

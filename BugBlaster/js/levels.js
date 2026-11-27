@@ -1,12 +1,3 @@
-// =====================================================================
-//  Los 4 mundos y sus mapas.
-//  Cada mapa se arma con un "constructor" (suelo, huecos, plataformas...).
-//  Todo es alcanzable con lo básico: saltar 3 casillas y cruzar huecos de 4.
-//  Letras del mapa:  # bloque   = plataforma   ^ pinchos   P inicio
-//    E portal   C checkpoint   T terminal   b terminal secreta
-//    w caminante   f fantasma   s torreta   l bicho-bucle   B jefe
-//    o chip   a munición   h botiquín
-// =====================================================================
 const FILAS = 17;
 const SUELO = 14; // fila donde empieza el suelo
 
@@ -14,7 +5,6 @@ function build(ancho, dibujar) {
   const mapa = Array.from({ length: FILAS }, () => Array(ancho).fill('.'));
   const carteles = [];
   let arena = null;
-  // Rellena un rectángulo con un caracter
   const rellenar = (x, y, w, h, c) => {
     for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) if (i >= 0 && i < ancho && j >= 0 && j < FILAS) mapa[j][i] = c;
   };
@@ -26,7 +16,6 @@ function build(ancho, dibujar) {
     spikes: (x, w) => rellenar(x, SUELO - 1, w, 1, '^'),
     ent: (c, x, fila = SUELO - 1) => rellenar(x, fila, 1, 1, c), // un personaje u objeto
     sign: (x, fila, text) => carteles.push({ x, row: fila, text }),
-    // Zona del jefe: tiene un muro a la derecha y una puerta que se cierra al entrar
     arena: (x0, w) => { arena = { x0, x1: x0 + w }; rellenar(x0 + w, 0, 1, SUELO, '#'); },
   };
   b.ground(0, ancho);
@@ -62,7 +51,6 @@ const WORLDS = [
       b.plat(90, 10, 4); b.ent('b', 91, 9);
       b.ent('w', 95); b.ent('o', 97); b.ent('w', 99); b.ent('a', 100); b.ent('h', 102);
       b.ent('C', 104);
-      // Arena del jefe
       b.arena(108, 28);
       b.ent('C', 109); b.ent('T', 113); b.ent('B', 128); b.ent('E', 133);
     }),
@@ -84,9 +72,7 @@ const WORLDS = [
       b.ent('T', 26); b.ent('a', 29); b.ent('C', 31);
       b.carve(35, 3); b.plat(39, 12, 3); b.ent('o', 40, 11);
       b.sign(44, 13, 'Dos caminos: abajo (pinchos y bichos) o arriba (plataformas y chips).');
-      // Camino inferior
       b.spikes(48, 2); b.ent('w', 53); b.ent('s', 60);
-      // Camino superior
       b.plat(47, 12, 4); b.plat(53, 11, 4); b.plat(59, 12, 4);
       b.ent('o', 48, 11); b.ent('o', 54, 10); b.ent('o', 55, 10); b.ent('o', 60, 11);
       b.ent('f', 51, 7);
@@ -116,7 +102,6 @@ const WORLDS = [
       b.ent('P', 3);
       b.sign(5, 13, 'Los bichos-gusano reaparecen en bucle… hasta que lo rompas con código.');
       b.ent('w', 10); b.ent('T', 16); b.ent('a', 19); b.ent('h', 20);
-      // Tres tramos que se repiten (como un bucle)
       const seg = (x0, extra) => {
         b.ent('l', x0 + 2); b.ent('o', x0 + 4);
         b.carve(x0 + 7, 3); b.ent('o', x0 + 8, 10);

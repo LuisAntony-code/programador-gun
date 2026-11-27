@@ -1,8 +1,3 @@
-// =====================================================================
-//  BugBlaster: la lógica del juego (el dibujo está en render.js)
-//  Idea central: los PODERES del robot son el código que el jugador
-//  resuelve en las terminales (más munición, escopeta, ráfaga, dash...).
-// =====================================================================
 const T = 32; // tamaño de una casilla
 const ANCHO = 960, ALTO = 544; // tamaño de la pantalla
 const GRAVEDAD = 1500, VELOCIDAD = 215, SALTO = 585;
@@ -12,16 +7,13 @@ const DIFICULTAD = {
   normal: { dmg: 1, hp: 1, spd: 1 },
   dificil: { dmg: 1.4, hp: 1.3, spd: 1.12 },
 };
-// Armas: cadencia, munición que gasta, velocidad de la bala, daño y duración
 const ARMAS = {
   pistola: { cd: 0.28, coste: 1, vel: 580, dano: 1, vida: 0.85 },
   rifle: { cd: 0.15, coste: 1, vel: 780, dano: 1.2, vida: 1 },
   escopeta: { cd: 0.6, coste: 2, vel: 540, dano: 1, vida: 0.28 },
 };
-// Enemigos del mapa: tipo, ancho, alto, vida, velocidad
 const ENEMIGOS = { w: ['walker', 26, 22, 2, 55], l: ['looper', 30, 20, 3, 70], f: ['flyer', 24, 24, 2, 70], s: ['shooter', 28, 28, 3, 0] };
 
-// Los poderes salen de los retos resueltos
 function computePowers(resueltos) {
   const lo = (id) => resueltos.has(id);
   return {
@@ -30,7 +22,6 @@ function computePowers(resueltos) {
     burst: lo('w3c') ? 5 : lo('w3a') ? 3 : 0, dash: lo('w4a'), doubleJump: lo('w4b'), crit: lo('w4c'),
   };
 }
-// Código que se "instala" al resolver cada reto
 const POWER_TEXT = {
   w1a: ['municion = 12', 'Tu cargador ahora guarda 12 balas.'],
   w1b: ['vida = 120', 'Tu armadura aguanta 120 puntos de vida.'],
@@ -46,14 +37,12 @@ const POWER_TEXT = {
   w4c: ['danio(base, critico)', 'Golpes críticos: 20% de tus disparos hacen doble daño.'],
 };
 
-// Pequeñas ayudas
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const azar = (min, max) => min + Math.random() * (max - min);
 const choca = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 const mantenida = (...teclas) => teclas.some((t) => G.keys.has(t));
 const pulsada = (...teclas) => teclas.some((t) => G.pressed.has(t));
 
-// Todo el estado del juego vive aquí
 const G = {
   settings: { action: 'normal', code: 0, assist: false, shake: true },
   solved: new Set(), // retos resueltos
@@ -72,9 +61,6 @@ G.powers = computePowers(G.solved);
 G.canvas = document.getElementById('game');
 G.ctx = G.canvas.getContext('2d');
 
-// ---------------------------------------------------------------------
-// Teclado y ratón
-// ---------------------------------------------------------------------
 function activarControles() {
   const escribiendo = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
   window.addEventListener('keydown', (e) => {
@@ -107,9 +93,6 @@ function activarControles() {
 }
 activarControles();
 
-// ---------------------------------------------------------------------
-// Empezar un mundo: leer el mapa y crear todo lo que hay en él
-// ---------------------------------------------------------------------
 G.start = function (indice) {
   const mundo = Levels.WORLDS[indice];
   const nivel = mundo.level;
@@ -172,9 +155,6 @@ function crearJefe(x, suelo) {
   G.enemies.push(G.boss);
 }
 
-// ---------------------------------------------------------------------
-// Utilidades: mapa, avisos y efectos
-// ---------------------------------------------------------------------
 G.tileAt = function (tx, ty) {
   if (tx < 0 || tx >= G.W) return '#'; // los lados del mapa son paredes
   if (ty < 0 || ty >= G.Hh) return '.';
@@ -193,11 +173,9 @@ function chispas(x, y, color, cantidad, fuerza, gravedad = 600) {
 }
 const temblor = (n) => { if (G.settings.shake) G.shake = Math.max(G.shake, n); };
 
-// Mueve un cuerpo y lo frena contra bloques. Devuelve si tocó pared o suelo
 function mover(e, dt) {
   const res = { pared: false, suelo: false };
   e.onGround = false;
-  // 1) horizontal
   const dirX = Math.sign(e.vx);
   e.x += e.vx * dt;
   for (let ty = Math.floor(e.y / T); ty <= Math.floor((e.y + e.h - 0.01) / T); ty++) {
@@ -205,7 +183,6 @@ function mover(e, dt) {
       if (G.tileAt(tx, ty) === '#' && dirX) { e.x = dirX > 0 ? tx * T - e.w : (tx + 1) * T; e.vx = 0; res.pared = true; }
     }
   }
-  // 2) vertical (las plataformas «=» solo frenan al caer desde arriba)
   const dirY = Math.sign(e.vy), yAntes = e.y;
   e.y += e.vy * dt;
   for (let ty = Math.floor(e.y / T); ty <= Math.floor((e.y + e.h - 0.01) / T); ty++) {
@@ -222,9 +199,6 @@ function mover(e, dt) {
   return res;
 }
 
-// ---------------------------------------------------------------------
-// Bucle principal
-// ---------------------------------------------------------------------
 G.frame = function (ahora) {
   const real = Math.min(0.1, (ahora - (G.last || ahora)) / 1000);
   G.last = ahora;
@@ -255,10 +229,6 @@ G.update = function (dtReal) {
   if (G.mouse.rdown) G.pressed.add('Mouse2');
 };
 
-// ---------------------------------------------------------------------
-// El jugador
-// ---------------------------------------------------------------------
-// Hacia dónde apunta (con el modo asistido se pega al enemigo más cercano a la mira)
 function apuntar() {
   const p = G.p, ox = p.x + p.w / 2, oy = p.y + 14;
   if (G.aimMode !== 'mouse') return p.face > 0 ? 0 : Math.PI;
@@ -274,12 +244,10 @@ function apuntar() {
   }
   return ang;
 }
-// Distancia al enemigo más cercano (en píxeles)
 function enemigoMasCercano() {
   const p = G.p;
   return Math.min(Infinity, ...G.enemies.filter((e) => !e.dead && !(e.type === 'boss' && !e.active)).map((e) => Math.hypot(e.x + e.w / 2 - p.x - p.w / 2, e.y + e.h / 2 - p.y - p.h / 2)));
 }
-// El arma cambia sola según la distancia (esto es el «if» que el jugador programó)
 function armaActual() {
   if (G.powers.shotgun && enemigoMasCercano() / T < 3) return 'escopeta';
   return G.powers.rifle ? 'rifle' : 'pistola';
@@ -292,7 +260,6 @@ function actualizarJugador(dt) {
   const dir = (mantenida('KeyD', 'ArrowRight') ? 1 : 0) - (mantenida('KeyA', 'ArrowLeft') ? 1 : 0);
   const saltoMantenido = mantenida('KeyW', 'ArrowUp', 'Space'), saltoPulsado = pulsada('KeyW', 'ArrowUp', 'Space');
 
-  // Temporizadores
   if (p.onGround) { p.coyote = 0.1; p.djUsed = false; } else p.coyote -= dt; // «coyote»: se puede saltar un instante tras salir del borde
   p.jumpBuf = saltoPulsado ? 0.12 : p.jumpBuf - dt; // se recuerda el salto pulsado un instante antes de aterrizar
   p.inv = Math.max(0, p.inv - dt); p.shootCd = Math.max(0, p.shootCd - dt);
@@ -303,11 +270,9 @@ function actualizarJugador(dt) {
     if (Math.random() < 0.6) G.parts.push({ x: p.x + 10, y: p.y + 14, vx: 0, vy: 0, life: 0.25, max: 0.25, color: '#9ff', size: 6, grav: 0 });
     if (p.dashT <= 0) p.vx *= 0.35;
   } else {
-    // Moverse: acelerar hacia la velocidad deseada
     const meta = dir * VELOCIDAD, acel = (dir ? (p.onGround ? 2400 : 1500) : (p.onGround ? 2800 : 500)) * dt;
     p.vx = p.vx < meta ? Math.min(meta, p.vx + acel) : Math.max(meta, p.vx - acel);
     p.vy = Math.min(900, p.vy + GRAVEDAD * dt);
-    // Saltar
     if (p.jumpBuf > 0 && p.coyote > 0) {
       p.vy = -SALTO; p.jumpBuf = 0; p.coyote = 0; Sound.play('jump');
       chispas(p.x + 10, p.y + 28, '#9bd', 5, 90, 200);
@@ -316,11 +281,9 @@ function actualizarJugador(dt) {
       chispas(p.x + 10, p.y + 28, '#ffd36b', 10, 140, 100);
     }
     if (!saltoMantenido && p.vy < -230) p.vy = -230; // soltar el botón = salto más corto
-    // Bajar de una plataforma con ↓
     if (pulsada('KeyS', 'ArrowDown') && p.onGround && G.tileAt(Math.floor((p.x + p.w / 2) / T), Math.floor((p.y + p.h + 1) / T)) === '=') { p.dropT = 0.22; p.y += 2; }
   }
 
-  // Apuntar, disparar y usar habilidades
   if (G.aimMode === 'mouse') p.face = G.mouse.x + G.cam.x >= p.x + p.w / 2 ? 1 : -1; else if (dir) p.face = dir;
   p.aim = apuntar();
   if (G.mouse.down || G.keys.has('KeyJ')) disparar();
@@ -329,13 +292,11 @@ function actualizarJugador(dt) {
   if (pulsada('KeyE', 'Enter')) usarTerminal();
   if (p.burstQ.length && (p.burstT -= dt) <= 0) { p.burstQ.pop(); p.burstT = 0.08; crearBala(p.aim, 720, 1.3, 0.9, 'burst'); Sound.play('burst'); }
 
-  // Se recargan solas la munición y la energía
   if (p.ammo < pw.ammoMax) { p.ammoAcc += dt * 1.6; if (p.ammoAcc >= 1) { p.ammo++; p.ammoAcc -= 1; } } else p.ammoAcc = 0;
   if (pw.energyMax) p.energy = Math.min(pw.energyMax, p.energy + 7 * dt);
 
   mover(p, dt);
   if (p.y > G.Hh * T + 60) matarJugador(); // cayó al vacío
-  // Pinchos
   for (let ty = Math.floor(p.y / T); ty <= Math.floor((p.y + p.h) / T); ty++) {
     for (let tx = Math.floor(p.x / T); tx <= Math.floor((p.x + p.w) / T); tx++) {
       if (G.tileAt(tx, ty) === '^' && choca(p, { x: tx * T + 4, y: ty * T + 14, w: 24, h: 18 })) { herirJugador(20, tx * T + 16); if (!p.dead) p.vy = -330; }
@@ -405,9 +366,6 @@ function reaparecer() {
   aviso('Reiniciando desde el último checkpoint', '#9cf');
 }
 
-// ---------------------------------------------------------------------
-// Enemigos y jefe
-// ---------------------------------------------------------------------
 function actualizarEnemigos(dt) {
   const p = G.p;
   for (const e of G.enemies) {
@@ -427,7 +385,6 @@ function actualizarEnemigos(dt) {
       e.vx = e.dir * e.spd * (cerca ? 1.35 : 1);
       e.vy = Math.min(900, e.vy + GRAVEDAD * dt);
       const res = mover(e, dt);
-      // Da la vuelta ante una pared, un borde o unos pinchos
       const frente = Math.floor((e.dir > 0 ? e.x + e.w + 3 : e.x - 3) / T);
       const suelo = G.tileAt(frente, Math.floor((e.y + e.h + 3) / T));
       if (e.onGround && (res.pared || suelo === '.' || suelo === '^' || G.tileAt(frente, Math.floor((e.y + e.h - 4) / T)) === '^')) { e.dir *= -1; e.x += e.dir * 3; }
@@ -496,7 +453,6 @@ function reiniciarJefe() {
   G.enemies = G.enemies.filter((e) => !e.delJefe);
 }
 
-// El jefe se mueve, salta y ataca según su estilo (uno por mundo)
 function actualizarJefe(b, dt) {
   b.flash = Math.max(0, b.flash - dt);
   if (b.dead) return;
@@ -508,13 +464,11 @@ function actualizarJefe(b, dt) {
   const bala = (ang, v, color) => { G.ebullets.push({ x: ex, y: ey, vx: Math.cos(ang) * v * vel, vy: Math.sin(ang) * v * vel, life: 4, dmg: 15, r: 7, color }); Sound.play('shoot'); };
   b.t += dt; b.atk -= dt; b.hop -= dt;
 
-  // Movimiento: embiste, se prepara para embestir, o mantiene la distancia
   if (b.dashT > 0) { b.dashT -= dt; b.vx = b.dir * 400 * vel; }
   else if (b.tele > 0) { b.tele -= dt; b.vx = 0; if (b.tele <= 0) { b.dashT = 0.75; b.dir = px > ex ? 1 : -1; Sound.play('dash'); } }
   else { b.dir = px > ex ? 1 : -1; b.vx = (Math.abs(px - ex) > 230 ? b.dir : -b.dir * 0.4) * 70 * vel; }
   if (b.hop <= 0 && b.onGround) { b.vy = -520; b.hop = azar(4, 6); }
 
-  // Ataques
   if (b.style === 'var' && b.atk <= 0) { b.atk = 1.7 / vel; bala(hacia, 190, '#ff7a90'); } // una bola
   if (b.style === 'cond' && b.atk <= 0) { b.atk = 2 / vel; [-1, 0, 1].forEach((i) => bala(hacia + i * 0.32, 185, '#ffb347')); } // 3 balas en abanico
   if (b.style === 'func' && b.atk <= 0) { // embestida o abanico de 5
@@ -550,14 +504,10 @@ function derrotarJefe() {
   abrirPuerta();
   G.refreshPortal();
 }
-// El portal se abre con las 3 terminales hackeadas y el jefe derrotado
 G.refreshPortal = function () {
   G.portal.open = G.terminals.filter((t) => !t.bonus).every((t) => t.solved) && G.bossDead;
 };
 
-// ---------------------------------------------------------------------
-// Balas, objetos y cosas del mundo
-// ---------------------------------------------------------------------
 function actualizarBalas(dt) {
   const p = G.p;
   for (const b of G.bullets) {
@@ -608,7 +558,6 @@ function revisarMundo() {
       aviso(faltan ? `El portal está bloqueado: faltan ${faltan} terminal(es) por hackear` : 'El portal se abre al derrotar al jefe', '#ff9');
     }
   }
-  // ¿Hay una terminal cerca?
   G.nearTerminal = G.terminals.find((t) => Math.abs(t.x + 16 - (p.x + p.w / 2)) < 52 && Math.abs(t.y + 22 - (p.y + p.h / 2)) < 56) || null;
 }
 
@@ -627,9 +576,6 @@ function moverCamara(dt) {
   G.cam.x += (meta - G.cam.x) * Math.min(1, dt * 7);
 }
 
-// ---------------------------------------------------------------------
-// Terminales: aquí se conecta el juego con los retos de código
-// ---------------------------------------------------------------------
 function usarTerminal() {
   const t = G.nearTerminal;
   if (!t) return;
@@ -637,7 +583,6 @@ function usarTerminal() {
   G.openChallenge(t);
 }
 
-// Dificultad del reto: la elegida por el jugador, ajustada si va muy bien o muy mal
 G.effectiveSkill = () => clamp(G.settings.code + (G.adapt >= 2 ? 1 : G.adapt <= -2 ? -1 : 0), 0, 2);
 
 G.openChallenge = function (terminal) {
@@ -654,12 +599,10 @@ G.openChallenge = function (terminal) {
   });
 };
 
-// El jugador resolvió un reto: se instala el poder
 G.onSolved = function (t, r) {
   t.solved = true; t.usedSolution = !!r.usedSolution;
   G.runSolved.add(t.id); G.solved.add(t.id);
   if (r.usedSolution) G.solutionsUsed++;
-  // Dificultad adaptativa: sin ayudas sube, con muchas ayudas baja
   if (r.usedSolution || r.attempts >= 4) G.adapt = clamp(G.adapt - 1, -3, 3);
   else if (r.attempts <= 1 && !r.hints) G.adapt = clamp(G.adapt + 1, -3, 3);
   if (G.hooks.saveProgress) G.hooks.saveProgress(t.id, r, G.adapt);
@@ -685,7 +628,6 @@ G.onSolved = function (t, r) {
   G.refreshPortal();
 };
 
-// Fin del nivel: estrellas = ★ completar, ★★ sin ver soluciones, ★★★ todos los chips y la terminal secreta
 G.completeLevel = function () {
   if (G.state === 'complete') return;
   G.state = 'complete';

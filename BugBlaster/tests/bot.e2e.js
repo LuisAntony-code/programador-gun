@@ -1,6 +1,3 @@
-// Prueba de extremo a extremo: un "bot" juega cada mundo completo en Chromium
-// (simulando el juego a máxima velocidad) para comprobar que TODOS son completables.
-// Requiere Playwright:  node BugBlaster/tests/bot.e2e.js
 const { chromium } = require('playwright');
 const path = require('path');
 
@@ -25,7 +22,6 @@ const path = require('path');
         const p = G.p;
         G.keys.clear();
         if (!p.dead) {
-          // ¿terminal cerca sin hackear? (modo asistido: el bot "resuelve" por API)
           if (G.nearTerminal && !G.nearTerminal.solved && !(G.nearTerminal.bonus)) {
             G.onSolved(G.nearTerminal, { solved: true, attempts: 1, hints: 0 });
           }
@@ -41,7 +37,6 @@ const path = require('path');
           G.keys.add(dir > 0 ? 'KeyD' : 'KeyA');
           G.aimMode = 'key'; p.face = dir;
           G.keys.add('KeyJ');
-          // salto: pared, hueco, pinchos o enemigo cerca
           const ahead = (dx) => Math.floor((p.x + p.w / 2 + dir * dx) / T);
           const feet = Math.floor((p.y + p.h - 2) / T);
           const wall = G.tileAt(ahead(18), feet) === '#' || G.tileAt(ahead(18), feet - 1) === '#';
@@ -54,7 +49,6 @@ const path = require('path');
           if (Math.abs(p.x - lastX) < 0.3 && !bossFight) stuck++; else stuck = 0;
           if (stuck > 90 && p.onGround) { G.keys.add('Space'); G.pressed.add('Space'); stuck = 0; }
           lastX = p.x;
-          // ammo infinito para el bot
           p.ammo = G.powers.ammoMax; p.energy = G.powers.energyMax;
         }
         G.update(1 / 60); t += 1 / 60;

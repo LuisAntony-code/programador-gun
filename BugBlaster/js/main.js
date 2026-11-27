@@ -1,8 +1,3 @@
-// =====================================================================
-//  Arranque del juego: menús, opciones y guardado del progreso
-// =====================================================================
-
-// ---------- Guardado (en el navegador; si no se puede, se juega igual) ----------
 const CLAVE_GUARDADO = 'bugblaster.v1';
 const Save = {
   data: datosIniciales(),
@@ -10,9 +5,9 @@ const Save = {
     try {
       const guardado = JSON.parse(localStorage.getItem(CLAVE_GUARDADO));
       if (guardado) this.data = { ...datosIniciales(), ...guardado, settings: { ...datosIniciales().settings, ...guardado.settings } };
-    } catch (e) { /* no hay nada guardado */ }
+    } catch (e) {}
   },
-  store() { try { localStorage.setItem(CLAVE_GUARDADO, JSON.stringify(this.data)); } catch (e) { /* sin almacenamiento */ } },
+  store() { try { localStorage.setItem(CLAVE_GUARDADO, JSON.stringify(this.data)); } catch (e) {} },
   reset() { const opciones = this.data.settings; this.data = datosIniciales(); this.data.settings = opciones; this.store(); },
 };
 function datosIniciales() {
@@ -20,7 +15,6 @@ function datosIniciales() {
 }
 Save.load();
 
-// Lo que el juego nos pide: abrir retos, guardar avances y avisar al terminar
 G.hooks = {
   openChallenge: ChallengeUI.open,
   saveProgress(id, r, adapt) {
@@ -38,7 +32,6 @@ G.hooks = {
   },
 };
 
-// Pasa las opciones y el progreso guardado al juego
 function aplicarDatos() {
   G.settings = Save.data.settings;
   G.solved = new Set(Object.keys(Save.data.solved));
@@ -49,7 +42,6 @@ function aplicarDatos() {
 }
 aplicarDatos();
 
-// El lienzo se ajusta al tamaño de la ventana
 function ajustarLienzo() {
   const escala = Math.min(window.innerWidth / ANCHO, window.innerHeight / ALTO);
   G.canvas.style.width = Math.floor(ANCHO * escala) + 'px';
@@ -59,20 +51,17 @@ window.addEventListener('resize', ajustarLienzo);
 ajustarLienzo();
 (function bucle(ahora) { G.frame(ahora); requestAnimationFrame(bucle); })(0);
 
-// ---------- Pantallas (menús) ----------
 const pantallas = document.getElementById('screens');
 const estrellas = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
 const tiempo = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const mundoAbierto = (i) => i === 0 || Save.data.settings.unlockAll || (Save.data.worlds[Levels.WORLDS[i - 1].id] || { stars: 0 }).stars > 0;
 
-// Lluvia de ceros y unos del fondo
 function lluvia() {
   let html = '<div class="rain" aria-hidden="true">';
   for (let i = 0; i < 38; i++) html += `<span style="left:${(i * 2.7) % 100}%;animation-delay:${-(i * 1.3) % 9}s;animation-duration:${7 + (i % 5) * 2}s">${i % 2}${(i * 7) % 2}${(i * 3) % 2}</span>`;
   return html + '</div>';
 }
 
-// El robot mostrado como código (según los retos resueltos)
 function robotComoCodigo() {
   const pw = computePowers(G.solved);
   const poderes = [];
@@ -168,7 +157,6 @@ const MENUS = {
     ${r.world === Levels.WORLDS.length ? '<button class="btn primary big" data-go="title">🏆 ¡Terminaste BugBlaster!</button>' : `<button class="btn primary big" data-intro="${r.world}">Siguiente mundo ▶</button>`}</div></div>`,
 };
 
-// Muestra una pantalla y conecta sus botones
 function mostrar(nombre, dato) {
   pantallas.className = 'on';
   pantallas.innerHTML = MENUS[nombre](dato);
@@ -195,7 +183,6 @@ function empezarMundo(i) { ocultar(); Sound.resume(); aplicarDatos(); G.start(i)
 function seguir() { ocultar(); G.paused = false; G.last = 0; }
 function pausar() { G.paused = true; mostrar('pause'); }
 
-// Esc o P pausan el juego (también al cambiar de pestaña)
 window.addEventListener('keydown', (e) => {
   if ((e.code === 'Escape' || e.code === 'KeyP') && G.state === 'play' && !document.activeElement.matches('input,textarea')) {
     if (G.paused) seguir(); else pausar();

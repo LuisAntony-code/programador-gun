@@ -1,10 +1,6 @@
-// =====================================================================
-//  Todo el dibujo del juego (con formas de Canvas, sin imágenes)
-// =====================================================================
 const MONO = '14px Consolas, "Courier New", monospace';
 const SANS = '"Segoe UI", sans-serif';
 
-// Pequeñas ayudas para dibujar
 const rect = (x, y, w, h, color) => { G.ctx.fillStyle = color; G.ctx.fillRect(x, y, w, h); };
 const circulo = (x, y, r, color) => { const c = G.ctx; c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); };
 const redondo = (x, y, w, h, r, color) => { const c = G.ctx; c.fillStyle = color; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -12,7 +8,6 @@ const texto = (t, x, y, color, fuente = '13px ' + SANS, alinear = 'left') => {
   const c = G.ctx;
   c.font = fuente; c.fillStyle = color; c.textAlign = alinear; c.fillText(t, x, y); c.textAlign = 'left';
 };
-// Cuadro oscuro con borde (para paneles y avisos)
 function panel(x, y, w, h, borde, alfa = 0.8) {
   const c = G.ctx;
   c.beginPath(); c.roundRect(x, y, w, h, 8);
@@ -35,9 +30,6 @@ G.render = function () {
   dibujarHud();
 };
 
-// ---------------------------------------------------------------------
-// Fondo: cielo, edificios lejanos y lluvia de ceros y unos
-// ---------------------------------------------------------------------
 function fondo() {
   const c = G.ctx, tema = G.world.theme;
   const cielo = c.createLinearGradient(0, 0, 0, ALTO);
@@ -58,9 +50,6 @@ function fondo() {
   c.globalAlpha = 1;
 }
 
-// ---------------------------------------------------------------------
-// El mapa: bloques, plataformas, pinchos y la puerta del jefe
-// ---------------------------------------------------------------------
 function dibujarMapa() {
   const tema = G.world.theme;
   const desde = Math.max(0, Math.floor(G.cam.x / T)), hasta = Math.min(G.W - 1, Math.floor((G.cam.x + ANCHO) / T) + 1);
@@ -86,9 +75,6 @@ function dibujarMapa() {
   }
 }
 
-// ---------------------------------------------------------------------
-// Carteles, checkpoints, terminales, portal y objetos que se recogen
-// ---------------------------------------------------------------------
 function dibujarObjetos() {
   const c = G.ctx, tema = G.world.theme, p = G.p;
   for (const s of G.signs) { // carteles con globo de texto cuando te acercas
@@ -149,9 +135,6 @@ function dibujarPortal() {
   c.restore();
 }
 
-// ---------------------------------------------------------------------
-// El robot
-// ---------------------------------------------------------------------
 function dibujarJugador() {
   const c = G.ctx, p = G.p;
   if (p.inv > 0 && Math.floor(G.time * 20) % 2 === 0 && p.dashT <= 0) return; // parpadea al recibir daño
@@ -165,7 +148,6 @@ function dibujarJugador() {
   rect(-5, -27, 3, 3, escudoActivo() ? '#ff9' : '#7dffb0'); rect(0, -27, 3, 3, escudoActivo() ? '#ff9' : '#7dffb0'); // ojos
   rect(-1, -34, 2, 5, '#8ae2ff'); rect(-2, -37, 4, 4, Math.floor(G.time * 3) % 2 ? '#ff5d73' : '#7a2634'); // antena
   c.restore();
-  // El arma apunta hacia donde apunta el ratón
   const arma = armaActual();
   c.save(); c.translate(cx, pies - 14); c.rotate(p.aim);
   if (Math.cos(p.aim) < 0) c.scale(1, -1);
@@ -175,9 +157,6 @@ function dibujarJugador() {
   if (escudoActivo()) { c.strokeStyle = `rgba(255,236,120,${0.5 + 0.3 * Math.sin(G.time * 10)})`; c.lineWidth = 3; c.beginPath(); c.arc(cx, pies - 16, 24, 0, Math.PI * 2); c.stroke(); }
 }
 
-// ---------------------------------------------------------------------
-// Enemigos y jefe
-// ---------------------------------------------------------------------
 function dibujarEnemigo(e) {
   const c = G.ctx, cx = e.x + e.w / 2, cy = e.y + e.h / 2, blanco = e.flash > 0;
   if (e.dead) { // el bicho-gusano muestra cuánto falta para reaparecer
@@ -258,12 +237,8 @@ function dibujarEfectos() {
   c.globalAlpha = 1;
 }
 
-// ---------------------------------------------------------------------
-// HUD: el estado del robot se muestra como código
-// ---------------------------------------------------------------------
 function dibujarHud() {
   const c = G.ctx, p = G.p, pw = G.powers, tema = G.world.theme;
-  // [nombre, valor, color, barra (0-1), color de la barra]
   const filas = [
     ['vida', Math.ceil(Math.max(0, p.hp)), '#7dff9b', p.hp / pw.hpMax, '#e63946'],
     ['municion', Math.floor(p.ammo), '#ffd36b', p.ammo / pw.ammoMax, '#e0b341'],
@@ -279,7 +254,6 @@ function dibujarHud() {
     if (barra !== undefined) { rect(150, y - 9, 80, 7, 'rgba(255,255,255,0.12)'); rect(150, y - 9, 80 * clamp(barra, 0, 1), 7, colorBarra); }
   });
 
-  // Mundo y progreso (arriba a la derecha)
   const obligatorias = G.terminals.filter((t) => !t.bonus);
   const datos = [`Mundo ${G.world.id} · ${G.world.name}`, `terminales: ${obligatorias.filter((t) => t.solved).length}/${obligatorias.length}`, `chips: ${G.chips}/${G.chipTotal}`];
   c.font = 'bold 13px ' + SANS;
@@ -287,11 +261,9 @@ function dibujarHud() {
   panel(ANCHO - ancho - 10, 10, ancho, 72, tema.accent);
   datos.forEach((d, i) => texto(d, ANCHO - ancho + 2, 32 + i * 21, i ? '#dfeaff' : tema.accent, 'bold 13px ' + SANS));
 
-  // Habilidades que ya tienes
   [[pw.burst, 'F', 'ráfaga', p.energy >= 25], [pw.dash, 'Shift', 'dash', p.energy >= 20], [pw.doubleJump, '2×↑', 'doble salto', true]]
     .filter((h) => h[0]).forEach((h, i) => texto(`[${h[1]}] ${h[2]}`, 14 + i * 110, ALTO - 14, h[3] ? 'rgba(125,255,155,0.9)' : 'rgba(255,255,255,0.35)', 'bold 12px ' + SANS));
 
-  // Barra de vida del jefe
   const b = G.boss;
   if (b && b.active && !b.dead) {
     rect(ANCHO / 2 - 194, 16, 388, 22, 'rgba(0,0,0,0.6)');
@@ -300,7 +272,6 @@ function dibujarHud() {
     texto(b.name + (b.shield ? '  🛡 escudo activo: hackea la terminal' : ''), ANCHO / 2, 56, '#fff', 'bold 12px ' + SANS, 'center');
   }
 
-  // Avisos y banner
   G.toasts.forEach((t, i) => {
     c.globalAlpha = clamp(t.t / 0.6, 0, 1); c.font = 'bold 15px ' + SANS;
     const w = c.measureText(t.text).width + 26;
@@ -316,7 +287,6 @@ function dibujarHud() {
     c.globalAlpha = 1;
   }
 
-  // Mira, pantalla de derrota y destello rojo al recibir daño
   if (G.aimMode === 'mouse' && G.state === 'play' && !p.dead) {
     const { x, y } = G.mouse;
     c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 1.5;

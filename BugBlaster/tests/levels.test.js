@@ -1,5 +1,3 @@
-// Valida estructura de los mapas: filas del mismo largo, 1 inicio, 1 salida,
-// terminales = retos, un jefe, arena dentro del mapa, checkpoints, suelo bajo los enemigos.
 const assert = require('assert');
 const L = require('../js/levels.js');
 const C = require('../js/challenges.js');
