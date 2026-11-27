@@ -1,1053 +1,509 @@
-/* ============================================================================
- * PyMini — un mini-intérprete de Python escrito en JavaScript.
- *
- * Sirve para que el código que escribe el jugador se EJECUTE DE VERDAD dentro
- * del juego, sin instalar nada ni depender de internet. Cubre lo que necesita
- * un principiante: variables, números, textos, listas, diccionarios, if/elif/
- * else, while, for, range, def/return, print, f-strings y funciones básicas.
- *
- * Los mensajes de error están en español y explican qué pasó y cómo arreglarlo.
- * Funciona en el navegador (window.PyMini) y en Node (require).
- * ========================================================================== */
-(function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.PyMini = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
-  'use strict';
+// =====================================================================
+//  PyMini: un mini-intérprete de Python (versión sencilla)
+//  Lee el código del jugador y lo ejecuta de verdad, con errores en español.
+//  Funciona en 3 pasos:  1) leerTokens  2) parsear  3) ejecutar
+//  Soporta: variables, números, textos, listas, if/elif/else, while, for,
+//  def/return, f-strings y funciones básicas (print, len, range, str, int...)
+// =====================================================================
 
-  class PyError extends Error {
-    constructor(type, msg, line) { super(msg); this.pyType = type; this.pyLine = line || null; }
-  }
-  // Los decimales van "envueltos" para distinguir 2 (int) de 2.0 (float).
-  class Fl { constructor(v) { this.v = v; } }
+// Los decimales se guardan "envueltos" para distinguir 2 de 2.0
+class Dec { constructor(n) { this.n = n; } }
 
-  const KEYWORDS = new Set(['if', 'elif', 'else', 'while', 'for', 'in', 'def', 'return', 'pass',
-    'break', 'continue', 'and', 'or', 'not', 'True', 'False', 'None', 'is', 'global']);
-  const UNSUPPORTED = new Set(['import', 'from', 'class', 'try', 'except', 'finally', 'with', 'lambda',
-    'yield', 'del', 'raise', 'assert', 'async', 'await', 'nonlocal']);
+const tiene = (obj, clave) => Object.prototype.hasOwnProperty.call(obj, clave);
+const esNumero = (x) => typeof x === 'number' || x instanceof Dec || typeof x === 'boolean';
+const valor = (x) => (x instanceof Dec ? x.n : Number(x));
 
-  // ------------------------------------------------------------------ valores
-  const isFl = (v) => v instanceof Fl;
-  const isNumber = (v) => typeof v === 'number' || isFl(v) || typeof v === 'boolean';
-  const nv = (v) => (isFl(v) ? v.v : typeof v === 'boolean' ? (v ? 1 : 0) : v);
-  const isRange = (v) => v !== null && typeof v === 'object' && v.kind === 'range';
+// Lanza un error de Python con tipo, mensaje y línea
+function fallo(tipo, mensaje, linea) {
+  const e = new Error(mensaje);
+  e.tipo = tipo;
+  e.linea = linea;
+  throw e;
+}
 
-  function typeName(v) {
-    if (v === null) return 'NoneType';
-    if (typeof v === 'boolean') return 'bool';
-    if (typeof v === 'number') return 'int';
-    if (isFl(v)) return 'float';
-    if (typeof v === 'string') return 'str';
-    if (Array.isArray(v)) return 'list';
-    if (v instanceof Map) return 'dict';
-    if (isRange(v)) return 'range';
-    return 'function';
-  }
-  const TYPE_ES = {
-    int: 'un número entero', float: 'un número decimal', str: 'un texto', list: 'una lista',
-    dict: 'un diccionario', bool: 'un valor True/False', NoneType: 'None (nada)',
-    function: 'una función', range: 'un rango',
-  };
-  const tes = (v) => TYPE_ES[typeName(v)];
+// Cómo se ve un valor al imprimirlo
+function repr(x) {
+  if (x === null) return 'None';
+  if (x === true) return 'True';
+  if (x === false) return 'False';
+  if (x instanceof Dec) return Number.isInteger(x.n) ? x.n.toFixed(1) : String(x.n);
+  if (typeof x === 'string') return "'" + x + "'";
+  if (Array.isArray(x)) return '[' + x.map(repr).join(', ') + ']';
+  if (x && x.nombre) return '<función ' + x.nombre + '>';
+  return String(x);
+}
+const aTexto = (x) => (typeof x === 'string' ? x : repr(x));
 
-  function fmtFloat(x) {
-    if (Number.isNaN(x)) return 'nan';
-    if (!Number.isFinite(x)) return x > 0 ? 'inf' : '-inf';
-    if (Number.isInteger(x) && Math.abs(x) < 1e16) return x.toFixed(1);
-    return String(x);
-  }
+function tipoEs(x) {
+  if (x === null) return 'None (nada)';
+  if (typeof x === 'string') return 'un texto';
+  if (typeof x === 'boolean') return 'un valor True/False';
+  if (x instanceof Dec) return 'un número decimal';
+  if (typeof x === 'number') return 'un número entero';
+  return Array.isArray(x) ? 'una lista' : 'una función';
+}
 
-  function repr(v) {
-    if (v === null) return 'None';
-    if (v === true) return 'True';
-    if (v === false) return 'False';
-    if (typeof v === 'number') return String(v);
-    if (isFl(v)) return fmtFloat(v.v);
-    if (typeof v === 'string') {
-      const q = v.includes("'") && !v.includes('"') ? '"' : "'";
-      return q + v.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\t/g, '\\t').split(q).join('\\' + q) + q;
+const verdadero = (x) => (x instanceof Dec ? x.n !== 0 : Array.isArray(x) ? x.length > 0 : Boolean(x));
+
+// ---------------------------------------------------------------------
+// PASO 1: convertir el texto en "tokens" (palabras, números, símbolos)
+// ---------------------------------------------------------------------
+const PALABRAS = ['if', 'elif', 'else', 'while', 'for', 'in', 'def', 'return', 'pass', 'break', 'continue', 'and', 'or', 'not'];
+const NO_SOPORTADAS = ['import', 'from', 'class', 'try', 'except', 'with', 'lambda', 'global', 'del', 'raise'];
+const PIEZA = /\s*(?:(#.*)|(\d+\.\d+|\d+)|(f?"[^"]*"|f?'[^']*')|([A-Za-z_À-ɏ][\wÀ-ɏ]*)|(\*\*=|\/\/=|==|!=|<=|>=|\+=|-=|\*=|\/=|%=|\/\/|\*\*|[-+*\/%<>=()\[\],:.]))/y;
+
+function leerTokens(codigo) {
+  const tokens = [];
+  const niveles = [0]; // sangrías abiertas
+  const filas = codigo.replace(/\r/g, '').split('\n');
+
+  filas.forEach((fila, i) => {
+    const linea = i + 1;
+    if (fila.trim() === '' || fila.trim()[0] === '#') return; // vacía o comentario
+
+    // Sangría: cuántos espacios hay al inicio
+    const espacios = fila.match(/^[ \t]*/)[0].replace(/\t/g, '    ').length;
+    if (espacios > niveles[niveles.length - 1]) {
+      niveles.push(espacios);
+      tokens.push({ t: 'INDENT', linea });
     }
-    if (Array.isArray(v)) return '[' + v.map(repr).join(', ') + ']';
-    if (v instanceof Map) return '{' + [...v].map(([k, x]) => repr(k) + ': ' + repr(x)).join(', ') + '}';
-    if (isRange(v)) return `range(${v.start}, ${v.stop}` + (v.step !== 1 ? `, ${v.step})` : ')');
-    if (v && v.name) return `<función ${v.name}>`;
-    return String(v);
-  }
-  const str = (v) => (typeof v === 'string' ? v : repr(v));
+    while (espacios < niveles[niveles.length - 1]) {
+      niveles.pop();
+      tokens.push({ t: 'DEDENT', linea });
+    }
+    if (espacios !== niveles[niveles.length - 1]) fallo('IndentationError', 'La sangría (los espacios al inicio) no coincide con la de ningún bloque anterior.', linea);
 
-  function truthy(v) {
-    if (v === null || v === false) return false;
-    if (v === true) return true;
-    if (typeof v === 'number') return v !== 0;
-    if (isFl(v)) return v.v !== 0;
-    if (typeof v === 'string') return v.length > 0;
-    if (Array.isArray(v)) return v.length > 0;
-    if (v instanceof Map) return v.size > 0;
-    if (isRange(v)) return rangeLen(v) > 0;
-    return true;
-  }
-
-  const typeErr = (msg, line) => new PyError('TypeError', msg, line);
-  const num = (res, a, b) => (isFl(a) || isFl(b) ? new Fl(res) : res);
-
-  function binop(op, a, b, line) {
-    if (op === '+') {
-      if (typeof a === 'string' && typeof b === 'string') return a + b;
-      if (Array.isArray(a) && Array.isArray(b)) return a.concat(b);
-      if (isNumber(a) && isNumber(b)) return num(nv(a) + nv(b), a, b);
-      let extra = '';
-      if ((typeof a === 'string' && isNumber(b)) || (typeof b === 'string' && isNumber(a))) {
-        extra = ' Para unir un texto con un número, convierte el número con str(...).';
+    // Piezas de la línea
+    PIEZA.lastIndex = 0;
+    while (fila.slice(PIEZA.lastIndex).trim() !== '') {
+      const desde = PIEZA.lastIndex;
+      const m = PIEZA.exec(fila);
+      if (!m) {
+        const c = fila.slice(desde).trim()[0];
+        if (c === '"' || c === "'") fallo('SyntaxError', 'Falta cerrar las comillas de un texto.', linea);
+        fallo('SyntaxError', `No entiendo el símbolo «${c}».`, linea);
       }
-      throw typeErr(`No se puede sumar ${tes(a)} con ${tes(b)}.${extra}`, line);
+      if (m[1]) break; // comentario
+      if (m[2]) tokens.push({ t: 'num', v: m[2].includes('.') ? new Dec(parseFloat(m[2])) : parseInt(m[2], 10), linea });
+      else if (m[3]) tokens.push({ t: m[3][0] === 'f' ? 'fstr' : 'texto', v: m[3].replace(/^f/, '').slice(1, -1).replace(/\\n/g, '\n'), linea });
+      else if (m[4]) tokens.push({ t: 'nombre', v: m[4], linea });
+      else tokens.push({ t: 'op', v: m[5], linea });
     }
-    if (op === '*') {
-      if (isNumber(a) && isNumber(b)) return num(nv(a) * nv(b), a, b);
-      if (typeof a === 'string' && typeof b === 'number') return b > 0 ? a.repeat(b) : '';
-      if (typeof b === 'string' && typeof a === 'number') return a > 0 ? b.repeat(a) : '';
-      if (Array.isArray(a) && typeof b === 'number') { let r = []; for (let i = 0; i < b; i++) r = r.concat(a); return r; }
-      throw typeErr(`No se puede multiplicar ${tes(a)} por ${tes(b)}.`, line);
+    tokens.push({ t: 'NL', linea });
+  });
+
+  while (niveles.length > 1) { niveles.pop(); tokens.push({ t: 'DEDENT' }); }
+  tokens.push({ t: 'FIN', linea: filas.length });
+  return tokens;
+}
+
+// ---------------------------------------------------------------------
+// PASO 2: construir el "árbol" del programa (qué instrucciones hay)
+// ---------------------------------------------------------------------
+const NIVELES = [['or'], ['and'], null, ['+', '-'], ['*', '/', '//', '%']]; // el nivel 2 son las comparaciones
+const COMPARADORES = ['==', '!=', '<', '>', '<=', '>=', 'in'];
+
+function parsear(tokens, soloExpresion) {
+  let p = 0;
+  const ver = () => tokens[p];
+  const tomar = () => tokens[p++];
+  const esOp = (v) => ver().t === 'op' && ver().v === v;
+  const esPal = (v) => ver().t === 'nombre' && ver().v === v;
+  const error = (msg, linea) => fallo('SyntaxError', msg, linea || ver().linea || tokens[p - 1].linea);
+
+  // --- Expresiones (de menor a mayor prioridad) ---
+  function binaria(nivel) {
+    if (nivel === NIVELES.length) return potencia();
+    if (nivel === 2) return comparacion();
+    let a = binaria(nivel + 1);
+    while ((ver().t === 'op' || ver().t === 'nombre') && NIVELES[nivel].includes(ver().v)) {
+      const op = tomar();
+      const b = binaria(nivel + 1);
+      a = { t: op.v === 'and' || op.v === 'or' ? 'log' : 'bin', op: op.v, a, b, linea: op.linea };
     }
-    if (!isNumber(a) || !isNumber(b)) {
-      throw typeErr(`No se puede usar «${op}» entre ${tes(a)} y ${tes(b)}.`, line);
+    return a;
+  }
+  // a < b < c  funciona como en Python (se revisan todas las comparaciones)
+  function comparacion() {
+    if (esPal('not')) { const k = tomar(); return { t: 'no', e: comparacion(), linea: k.linea }; }
+    const izq = binaria(3);
+    const pares = [];
+    for (;;) {
+      let op = ver().v;
+      if (ver().t === 'op' && COMPARADORES.includes(op)) tomar();
+      else if (esPal('in')) tomar();
+      else if (esPal('not') && tokens[p + 1].v === 'in') { tomar(); tomar(); op = 'not in'; }
+      else break;
+      pares.push([op, binaria(3)]);
     }
-    const x = nv(a), y = nv(b);
-    switch (op) {
-      case '-': return num(x - y, a, b);
-      case '/':
-        if (y === 0) throw new PyError('ZeroDivisionError', 'No se puede dividir entre cero.', line);
-        return new Fl(x / y);
-      case '//':
-        if (y === 0) throw new PyError('ZeroDivisionError', 'No se puede dividir entre cero.', line);
-        return num(Math.floor(x / y), a, b);
-      case '%':
-        if (y === 0) throw new PyError('ZeroDivisionError', 'No se puede sacar el resto de una división entre cero.', line);
-        return num(((x % y) + y) % y, a, b);
-      case '**':
-        if (y < 0) return new Fl(Math.pow(x, y));
-        return num(Math.pow(x, y), a, b);
-      default:
-        throw new PyError('SyntaxError', `Operador desconocido «${op}».`, line);
+    return pares.length ? { t: 'cmp', izq, pares, linea: ver().linea } : izq;
+  }
+  function potencia() {
+    let base = unario();
+    if (esOp('**')) { const k = tomar(); base = { t: 'bin', op: '**', a: base, b: potencia(), linea: k.linea }; }
+    return base;
+  }
+  function unario() {
+    if (esOp('-')) { const k = tomar(); return { t: 'bin', op: '-', a: { t: 'const', v: 0 }, b: potencia(), linea: k.linea }; }
+    return postfijo();
+  }
+  function listaHasta(cierre) {
+    const items = [];
+    while (!esOp(cierre)) {
+      items.push(expresion());
+      if (esOp(',')) tomar();
+      else if (!esOp(cierre)) error(`Faltan comas o falta cerrar «${cierre}».`);
+    }
+    tomar();
+    return items;
+  }
+  function postfijo() {
+    let e = atomo();
+    for (;;) {
+      const linea = ver().linea;
+      if (esOp('(')) { tomar(); e = { t: 'llamada', f: e, args: listaHasta(')'), linea }; }
+      else if (esOp('[')) { tomar(); const i = expresion(); if (!esOp(']')) error('Falta cerrar el corchete «]».'); tomar(); e = { t: 'indice', obj: e, i, linea }; }
+      else if (esOp('.')) { tomar(); e = { t: 'metodo', obj: e, nombre: tomar().v, linea }; }
+      else return e;
     }
   }
-
-  function pyEq(a, b) {
-    if (isNumber(a) && isNumber(b)) return nv(a) === nv(b);
-    if (typeof a === 'string' && typeof b === 'string') return a === b;
-    if (a === null || b === null) return a === b;
-    if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => pyEq(x, b[i]));
-    if (a instanceof Map && b instanceof Map) {
-      if (a.size !== b.size) return false;
-      for (const [k, v] of a) if (!b.has(k) || !pyEq(v, b.get(k))) return false;
-      return true;
+  function atomo() {
+    const k = tomar();
+    if (k.t === 'num' || k.t === 'texto') return { t: 'const', v: k.v, linea: k.linea };
+    if (k.t === 'fstr') return { t: 'fstr', partes: partirFstring(k.v, k.linea), linea: k.linea };
+    if (k.t === 'nombre') {
+      if (k.v === 'True' || k.v === 'False') return { t: 'const', v: k.v === 'True' };
+      if (k.v === 'None') return { t: 'const', v: null };
+      if (PALABRAS.includes(k.v)) error(`«${k.v}» es una palabra reservada de Python y aquí no puede ir.`, k.linea);
+      return { t: 'nombre', v: k.v, linea: k.linea };
     }
-    return a === b;
+    if (k.t === 'op' && k.v === '(') { const e = expresion(); if (!esOp(')')) error('Falta cerrar el paréntesis «)».'); tomar(); return e; }
+    if (k.t === 'op' && k.v === '[') return { t: 'lista', items: listaHasta(']') };
+    if (k.t === 'NL' || k.t === 'FIN') error('La línea termina antes de tiempo: parece que falta algo.', k.linea);
+    error(`Algo no cuadra cerca de «${k.v}». Revisa que esté bien escrito.`, k.linea);
+  }
+  const expresion = () => binaria(0);
+
+  // --- Instrucciones ---
+  function bloque() {
+    if (!esOp(':')) error('Falta el signo «:» al final de la línea.', tokens[p - 1].linea);
+    const dosPuntos = tomar();
+    if (ver().t !== 'NL') { const s = simple(); if (ver().t === 'NL') tomar(); return [s]; } // if x: print(1)
+    tomar();
+    if (ver().t !== 'INDENT') error('Después de «:» hace falta escribir el bloque en las líneas siguientes, con sangría (4 espacios).', dosPuntos.linea);
+    tomar();
+    const cuerpo = [];
+    while (ver().t !== 'DEDENT' && ver().t !== 'FIN') cuerpo.push(instruccion());
+    if (ver().t === 'DEDENT') tomar();
+    return cuerpo;
+  }
+  function condicion() {
+    const e = expresion();
+    if (esOp('=')) error('Para comparar se usan dos signos «==». Un solo «=» sirve para guardar un valor en una variable.');
+    return e;
+  }
+  function si() {
+    const linea = tomar().linea; // if o elif
+    const cond = condicion();
+    const cuerpo = bloque();
+    let sino = [];
+    if (esPal('elif')) sino = [si()];
+    else if (esPal('else')) { tomar(); sino = bloque(); }
+    return { t: 'si', cond, cuerpo, sino, linea };
+  }
+  function simple() {
+    const k = ver();
+    if (k.t === 'nombre' && ['pass', 'break', 'continue'].includes(k.v)) { tomar(); return { t: { pass: 'nada', break: 'romper', continue: 'continuar' }[k.v], linea: k.linea }; }
+    if (esPal('return')) {
+      tomar();
+      return { t: 'devolver', valor: ver().t === 'NL' ? null : expresion(), linea: k.linea };
+    }
+    const e = expresion();
+    if (esOp('=')) {
+      tomar();
+      if (e.t === 'const') error('Al lado izquierdo del «=» debe ir el nombre de una variable (por ejemplo: vida = 100), no un valor.', k.linea);
+      if (e.t !== 'nombre' && e.t !== 'indice') error('Al lado izquierdo del «=» debe ir el nombre de una variable.', k.linea);
+      return { t: 'asignar', destino: e, valor: expresion(), linea: k.linea };
+    }
+    if (ver().t === 'op' && ['+=', '-=', '*=', '/=', '%=', '//=', '**='].includes(ver().v)) {
+      const op = tomar().v.slice(0, -1);
+      return { t: 'aug', op, destino: e, valor: expresion(), linea: k.linea };
+    }
+    return { t: 'expr', e, linea: k.linea };
+  }
+  function instruccion() {
+    const k = ver();
+    if (k.t === 'INDENT') error('Sangría inesperada: esta línea tiene espacios de más al inicio.');
+    if (k.t === 'nombre') {
+      if (NO_SOPORTADAS.includes(k.v)) error(`«${k.v}» todavía no está disponible en este mini-Python del juego.`);
+      if (k.v === 'if') return si();
+      if (k.v === 'else' || k.v === 'elif') error(`«${k.v}» solo puede ir justo después de un bloque «if» (con la misma sangría).`);
+      if (k.v === 'while') { tomar(); const cond = condicion(); return { t: 'mientras', cond, cuerpo: bloque(), linea: k.linea }; }
+      if (k.v === 'for') {
+        tomar();
+        const v = tomar();
+        if (v.t !== 'nombre' || !esPal('in')) error('Un for se escribe así: for i in range(3):', k.linea);
+        tomar();
+        const iter = expresion();
+        return { t: 'para', variable: v.v, iter, cuerpo: bloque(), linea: k.linea };
+      }
+      if (k.v === 'def') {
+        tomar();
+        const nombre = tomar().v;
+        if (!esOp('(')) error('Después del nombre de la función van paréntesis: def nombre():', k.linea);
+        tomar();
+        const params = [];
+        while (!esOp(')')) { params.push(tomar().v); if (esOp(',')) tomar(); else if (!esOp(')')) error('Faltan comas o paréntesis en la definición de la función.', k.linea); }
+        tomar();
+        return { t: 'def', nombre, params, cuerpo: bloque(), linea: k.linea };
+      }
+    }
+    const s = simple();
+    if (ver().t === 'NL') tomar();
+    else if (ver().t !== 'FIN') error(`Algo no cuadra cerca de «${ver().v}». Revisa que esté bien escrito.`);
+    return s;
   }
 
-  function compare(op, a, b, line) {
-    if (isNumber(a) && isNumber(b)) {
-      const x = nv(a), y = nv(b);
-      return op === '<' ? x < y : op === '>' ? x > y : op === '<=' ? x <= y : x >= y;
-    }
-    if (typeof a === 'string' && typeof b === 'string') {
-      return op === '<' ? a < b : op === '>' ? a > b : op === '<=' ? a <= b : a >= b;
-    }
-    throw typeErr(`No se puede comparar ${tes(a)} con ${tes(b)} usando «${op}».`, line);
+  // f"vida: {vida}"  →  partes de texto y expresiones
+  function partirFstring(texto, linea) {
+    return texto.split(/(\{[^}]*\})/).filter((x) => x !== '').map((parte) => {
+      if (parte[0] !== '{') return { texto: parte };
+      const [codigo, formato] = parte.slice(1, -1).split(/:(?=\.\d+f$)/);
+      if (!codigo.trim()) fallo('SyntaxError', 'En un f-string hay unas llaves {} vacías.', linea);
+      return { e: parsear(leerTokens(codigo), true), formato };
+    });
   }
 
-  function contains(container, item, line) {
-    if (typeof container === 'string') {
-      if (typeof item !== 'string') throw typeErr('Con «in» sobre un texto, lo que buscas también debe ser un texto.', line);
-      return container.includes(item);
-    }
-    if (Array.isArray(container)) return container.some((x) => pyEq(x, item));
-    if (container instanceof Map) return container.has(dictKey(item, line));
-    throw typeErr(`No se puede usar «in» con ${tes(container)}.`, line);
+  if (soloExpresion) return expresion();
+  const programa = [];
+  while (ver().t !== 'FIN') programa.push(instruccion());
+  return programa;
+}
+
+// ---------------------------------------------------------------------
+// PASO 3: ejecutar el programa
+// ---------------------------------------------------------------------
+function correr(codigo, opciones = {}) {
+  const salida = [];
+  const global = {}; // variables del programa
+  let pasos = 0, profundidad = 0, letras = 0;
+
+  // Cada instrucción cuenta como un "paso": así un bucle infinito se detiene
+  function paso(linea) {
+    if (++pasos > 40000) fallo('Timeout', 'Tu programa tardó demasiado y se detuvo: puede haber un bucle que nunca termina. Revisa que la condición del while llegue a ser falsa.', linea);
+  }
+  function escribir(texto) {
+    letras += texto.length;
+    if (letras > 20000) fallo('Timeout', 'Tu programa imprimió demasiado texto: puede haber un bucle que nunca termina.');
+    salida.push(texto);
   }
 
-  function dictKey(k, line) {
-    if (isFl(k)) return k.v;
-    if (typeof k === 'boolean') return k ? 1 : 0;
-    if (Array.isArray(k) || k instanceof Map) throw typeErr('Una lista o diccionario no puede ser llave de un diccionario.', line);
+  // Sugerencia «¿Quisiste decir…?» usando cuántas letras cambian
+  function distancia(a, b) {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  function buscar(nombre, ambito, linea) {
+    if (tiene(ambito, nombre)) return ambito[nombre];
+    if (tiene(global, nombre)) return global[nombre];
+    if (tiene(integradas, nombre)) return integradas[nombre];
+    const conocidos = Object.keys(ambito).concat(Object.keys(global), Object.keys(integradas));
+    const mejor = conocidos.sort((a, b) => distancia(nombre, a) - distancia(nombre, b))[0];
+    const pista = mejor && distancia(nombre.toLowerCase(), mejor.toLowerCase()) <= Math.max(1, nombre.length / 3) ? ` ¿Quisiste decir «${mejor}»?` : ' ¿La creaste antes con «=»? Las mayúsculas y minúsculas importan.';
+    fallo('NameError', `No existe nada llamado «${nombre}».${pista}`, linea);
+  }
+
+  // Funciones que Python ya trae
+  const integradas = {
+    print: (a) => { escribir(a.map(aTexto).join(' ') + '\n'); return null; },
+    len: ([x], l) => (typeof x === 'string' || Array.isArray(x) ? x.length : fallo('TypeError', `len() no funciona con ${tipoEs(x)}.`, l)),
+    range: (a, l) => {
+      if (!a.length || !a.every((x) => typeof x === 'number')) fallo('TypeError', 'range() necesita números enteros.', l);
+      const [ini, fin, salto] = a.length === 1 ? [0, a[0], 1] : [a[0], a[1], a[2] || 1];
+      const lista = [];
+      for (let i = ini; salto > 0 ? i < fin : i > fin; i += salto) lista.push(i);
+      return lista;
+    },
+    str: ([x]) => aTexto(x),
+    int: ([x], l) => {
+      if (typeof x === 'string' && !/^\s*-?\d+\s*$/.test(x)) fallo('ValueError', `No se puede convertir ${repr(x)} en un número entero.`, l);
+      return typeof x === 'string' ? parseInt(x, 10) : Math.trunc(valor(x));
+    },
+    float: ([x], l) => (isNaN(Number(valor(x))) ? fallo('ValueError', `No se puede convertir ${repr(x)} en un número decimal.`, l) : new Dec(Number(valor(x)))),
+    abs: ([x]) => (x instanceof Dec ? new Dec(Math.abs(x.n)) : Math.abs(x)),
+    round: ([x]) => Math.round(valor(x)),
+    min: (a) => (a.length === 1 ? a[0] : a).reduce((m, x) => (valor(x) < valor(m) ? x : m)),
+    max: (a) => (a.length === 1 ? a[0] : a).reduce((m, x) => (valor(x) > valor(m) ? x : m)),
+    sum: ([lista]) => lista.reduce((s, x) => operar('+', s, x), 0),
+    input: (a, l) => fallo('RuntimeError', 'input() no está disponible dentro del juego: los datos ya vienen dados en cada reto.', l),
+  };
+
+  // Operaciones aritméticas (+ - * / // % **)
+  function operar(op, a, b, linea) {
+    if (op === '+' && typeof a === 'string' && typeof b === 'string') return a + b;
+    if (op === '+' && Array.isArray(a) && Array.isArray(b)) return a.concat(b);
+    if (op === '*' && typeof a === 'string' && typeof b === 'number') return a.repeat(Math.max(0, b));
+    if (!esNumero(a) || !esNumero(b)) {
+      const ayuda = op === '+' && (typeof a === 'string' || typeof b === 'string') ? ' Para unir un texto con un número, convierte el número con str(...).' : '';
+      fallo('TypeError', `No se puede usar «${op}» entre ${tipoEs(a)} y ${tipoEs(b)}.${ayuda}`, linea);
+    }
+    const x = valor(a), y = valor(b);
+    if (['/', '//', '%'].includes(op) && y === 0) fallo('ZeroDivisionError', 'No se puede dividir entre cero.', linea);
+    const r = { '+': x + y, '-': x - y, '*': x * y, '/': x / y, '//': Math.floor(x / y), '%': ((x % y) + y) % y, '**': Math.pow(x, y) }[op];
+    return a instanceof Dec || b instanceof Dec || op === '/' || (op === '**' && y < 0) ? new Dec(r) : r;
+  }
+  const igual = (a, b) => (esNumero(a) && esNumero(b) ? valor(a) === valor(b) : Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x, i) => igual(x, b[i])) : a === b);
+  function comparar(op, a, b, linea) {
+    if (op === '==') return igual(a, b);
+    if (op === '!=') return !igual(a, b);
+    if (op === 'in' || op === 'not in') {
+      const esta = typeof b === 'string' ? b.includes(a) : Array.isArray(b) ? b.some((x) => igual(x, a)) : fallo('TypeError', `No se puede usar «in» con ${tipoEs(b)}.`, linea);
+      return op === 'in' ? esta : !esta;
+    }
+    const mismoTipo = (esNumero(a) && esNumero(b)) || (typeof a === 'string' && typeof b === 'string');
+    if (!mismoTipo) fallo('TypeError', `No se puede comparar ${tipoEs(a)} con ${tipoEs(b)} usando «${op}».`, linea);
+    const x = typeof a === 'string' ? a : valor(a), y = typeof b === 'string' ? b : valor(b);
+    return op === '<' ? x < y : op === '>' ? x > y : op === '<=' ? x <= y : x >= y;
+  }
+
+  function posicion(lista, i, linea) {
+    if (typeof i !== 'number') fallo('TypeError', 'El número de posición (índice) debe ser un entero.', linea);
+    const k = i < 0 ? lista.length + i : i;
+    if (k < 0 || k >= lista.length) fallo('IndexError', `La posición ${i} no existe: tiene ${lista.length} elemento(s) y empieza en la posición 0.`, linea);
     return k;
   }
 
-  function rangeLen(r) {
-    if (r.step > 0) return Math.max(0, Math.ceil((r.stop - r.start) / r.step));
-    return Math.max(0, Math.ceil((r.start - r.stop) / -r.step));
-  }
-
-  function* iterate(v, line) {
-    if (Array.isArray(v)) { yield* v.slice(); return; }
-    if (typeof v === 'string') { yield* v; return; }
-    if (v instanceof Map) { yield* [...v.keys()]; return; }
-    if (isRange(v)) {
-      if (v.step > 0) for (let i = v.start; i < v.stop; i += v.step) yield i;
-      else for (let i = v.start; i > v.stop; i += v.step) yield i;
-      return;
-    }
-    throw typeErr(`No se puede recorrer ${tes(v)} con un for. Usa una lista, un texto o range(...).`, line);
-  }
-
-  function lev(a, b) {
-    const m = a.length, n = b.length;
-    const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
-    for (let j = 0; j <= n; j++) d[0][j] = j;
-    for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) {
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    }
-    return d[m][n];
-  }
-
-  // ---------------------------------------------------------------- tokenizador
-  function readStr(line, i, ln) {
-    const q = line[i];
-    if (line.substr(i, 3) === q + q + q) {
-      throw new PyError('SyntaxError', 'Las comillas triples no están disponibles en este mini-Python. Usa comillas simples o dobles.', ln);
-    }
-    let j = i + 1, out = '';
-    while (j < line.length && line[j] !== q) {
-      if (line[j] === '\\' && j + 1 < line.length) {
-        const n = line[j + 1];
-        out += n === 'n' ? '\n' : n === 't' ? '\t' : n === '\\' ? '\\' : n === '"' ? '"' : n === "'" ? "'" : '\\' + n;
-        j += 2;
-      } else { out += line[j]; j++; }
-    }
-    if (j >= line.length) throw new PyError('SyntaxError', 'Falta cerrar las comillas de un texto.', ln);
-    return { value: out, end: j + 1 };
-  }
-
-  function tokenize(src) {
-    const lines = src.replace(/\r\n?/g, '\n').split('\n');
-    const toks = [];
-    const indents = [0];
-    let depth = 0;
-    for (let li = 0; li < lines.length; li++) {
-      const line = lines[li];
-      const ln = li + 1;
-      let i = 0;
-      if (depth === 0) {
-        let col = 0;
-        while (i < line.length && (line[i] === ' ' || line[i] === '\t')) { col += line[i] === '\t' ? 4 : 1; i++; }
-        if (i >= line.length || line[i] === '#') continue;
-        const top = indents[indents.length - 1];
-        if (col > top) { indents.push(col); toks.push({ t: 'INDENT', line: ln }); }
-        else if (col < top) {
-          while (col < indents[indents.length - 1]) { indents.pop(); toks.push({ t: 'DEDENT', line: ln }); }
-          if (col !== indents[indents.length - 1]) {
-            throw new PyError('IndentationError', 'La sangría (los espacios al inicio de la línea) no coincide con la de ningún bloque anterior.', ln);
-          }
+  function evaluar(n, ambito) {
+    switch (n.t) {
+      case 'const': return n.v;
+      case 'nombre': return buscar(n.v, ambito, n.linea);
+      case 'lista': return n.items.map((e) => evaluar(e, ambito));
+      case 'bin': return operar(n.op, evaluar(n.a, ambito), evaluar(n.b, ambito), n.linea);
+      case 'no': return !verdadero(evaluar(n.e, ambito));
+      case 'log': { const a = evaluar(n.a, ambito); return (n.op === 'and') === verdadero(a) ? evaluar(n.b, ambito) : a; }
+      case 'cmp': {
+        let izq = evaluar(n.izq, ambito);
+        for (const [op, e] of n.pares) {
+          const der = evaluar(e, ambito);
+          if (!comparar(op, izq, der, n.linea)) return false;
+          izq = der;
         }
+        return true;
       }
-      let any = false;
-      while (i < line.length) {
-        const c = line[i];
-        if (c === ' ' || c === '\t') { i++; continue; }
-        if (c === '#') break;
-        any = true;
-        if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(line[i + 1] || ''))) {
-          let j = i;
-          while (j < line.length && /[0-9_]/.test(line[j])) j++;
-          let isF = false;
-          if (line[j] === '.' && /[0-9]/.test(line[j + 1] || '')) { isF = true; j++; while (j < line.length && /[0-9]/.test(line[j])) j++; }
-          else if (c === '.') { isF = true; j = i + 1; while (j < line.length && /[0-9]/.test(line[j])) j++; }
-          if (/[A-Za-z_]/.test(line[j] || '')) throw new PyError('SyntaxError', 'Un número no puede ir pegado a letras.', ln);
-          const txt = line.slice(i, j).replace(/_/g, '');
-          toks.push({ t: 'NUM', v: isF ? new Fl(parseFloat(txt)) : parseInt(txt, 10), line: ln });
-          i = j; continue;
-        }
-        if (c === '"' || c === "'") {
-          const s = readStr(line, i, ln);
-          toks.push({ t: 'STR', v: s.value, line: ln }); i = s.end; continue;
-        }
-        if (/[A-Za-z_À-ɏ]/.test(c)) {
-          if ((c === 'f' || c === 'F') && (line[i + 1] === '"' || line[i + 1] === "'")) {
-            const s = readStr(line, i + 1, ln);
-            toks.push({ t: 'FSTR', v: s.value, line: ln }); i = s.end; continue;
-          }
-          let j = i;
-          while (j < line.length && /[A-Za-z0-9_À-ɏ]/.test(line[j])) j++;
-          toks.push({ t: 'NAME', v: line.slice(i, j), line: ln }); i = j; continue;
-        }
-        const three = line.substr(i, 3), two = line.substr(i, 2);
-        if (three === '**=' || three === '//=') { toks.push({ t: 'OP', v: three, line: ln }); i += 3; continue; }
-        if (['==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '//', '**'].includes(two)) {
-          toks.push({ t: 'OP', v: two, line: ln }); i += 2; continue;
-        }
-        if ('+-*/%<>=()[]{},:.'.includes(c)) {
-          if ('([{'.includes(c)) depth++;
-          if (')]}'.includes(c)) depth = Math.max(0, depth - 1);
-          toks.push({ t: 'OP', v: c, line: ln }); i++; continue;
-        }
-        throw new PyError('SyntaxError', `No entiendo el símbolo «${c}».`, ln);
+      case 'fstr': return n.partes.map((x) => {
+        if (x.texto !== undefined) return x.texto;
+        const v = evaluar(x.e, ambito);
+        return x.formato ? valor(v).toFixed(parseInt(x.formato.slice(1), 10)) : aTexto(v);
+      }).join('');
+      case 'indice': {
+        const obj = evaluar(n.obj, ambito), i = evaluar(n.i, ambito);
+        if (typeof obj !== 'string' && !Array.isArray(obj)) fallo('TypeError', `No se puede usar [ ] sobre ${tipoEs(obj)}.`, n.linea);
+        return obj[posicion(obj, i, n.linea)];
       }
-      if (any && depth === 0) toks.push({ t: 'NEWLINE', line: ln });
-    }
-    if (depth > 0) throw new PyError('SyntaxError', 'Falta cerrar un paréntesis, corchete o llave.', lines.length);
-    while (indents.length > 1) { indents.pop(); toks.push({ t: 'DEDENT', line: lines.length }); }
-    toks.push({ t: 'EOF', line: lines.length });
-    return toks;
-  }
-
-  // ------------------------------------------------------------------- parser
-  const AUG = new Set(['+=', '-=', '*=', '/=', '%=', '//=', '**=']);
-
-  class Parser {
-    constructor(toks) { this.toks = toks; this.p = 0; }
-    get cur() { return this.toks[this.p]; }
-    get prev() { return this.toks[Math.max(0, this.p - 1)]; }
-    next() { return this.toks[this.p++]; }
-    isOp(v) { const t = this.cur; return t.t === 'OP' && t.v === v; }
-    isKw(v) { const t = this.cur; return t.t === 'NAME' && t.v === v; }
-    err(msg, line) { throw new PyError('SyntaxError', msg, line || this.cur.line || this.prev.line); }
-    tokText(t) {
-      if (t.t === 'NEWLINE') return 'el final de la línea';
-      if (t.t === 'EOF') return 'el final del programa';
-      if (t.t === 'INDENT' || t.t === 'DEDENT') return 'la sangría';
-      if (t.t === 'STR' || t.t === 'FSTR') return 'un texto';
-      if (t.t === 'NUM') return isFl(t.v) ? fmtFloat(t.v.v) : String(t.v);
-      return t.v;
-    }
-    unexpected() {
-      const t = this.cur;
-      if (t.t === 'NEWLINE' || t.t === 'EOF') this.err('La línea termina antes de tiempo: parece que falta algo (un valor, un paréntesis…).', this.prev.line);
-      this.err(`Algo no cuadra cerca de «${this.tokText(t)}». Revisa que esté bien escrito.`, t.line);
-    }
-
-    parseProgram() {
-      const out = [];
-      while (this.cur.t !== 'EOF') out.push(this.parseStatement());
-      return out;
-    }
-
-    parseStatement() {
-      const t = this.cur;
-      if (t.t === 'NAME') {
-        if (UNSUPPORTED.has(t.v)) this.err(`«${t.v}» todavía no está disponible en este mini-Python del juego.`, t.line);
-        if (t.v === 'if') return this.parseIf();
-        if (t.v === 'while') return this.parseWhile();
-        if (t.v === 'for') return this.parseFor();
-        if (t.v === 'def') return this.parseDef();
-        if (t.v === 'else' || t.v === 'elif') this.err(`«${t.v}» solo puede ir justo después de un bloque «if» (con la misma sangría).`, t.line);
+      case 'metodo': fallo('TypeError', `«.${n.nombre}» debe usarse con paréntesis: algo.${n.nombre}(...)`, n.linea); break;
+      case 'llamada': {
+        if (n.f.t === 'metodo') return llamarMetodo(evaluar(n.f.obj, ambito), n.f.nombre, n.args.map((a) => evaluar(a, ambito)), n.linea);
+        return llamar(evaluar(n.f, ambito), n.args.map((a) => evaluar(a, ambito)), n.linea);
       }
-      if (t.t === 'INDENT') this.err('Sangría inesperada: esta línea tiene espacios de más al inicio.', t.line);
-      const s = this.parseSimple();
-      if (this.cur.t === 'NEWLINE') this.next();
-      else if (this.cur.t !== 'EOF') this.unexpected();
-      return s;
-    }
-
-    parseBlock() {
-      if (!this.isOp(':')) this.err('Falta el signo «:» al final de la línea.', this.prev.line);
-      const colon = this.next();
-      if (this.cur.t === 'NEWLINE') {
-        this.next();
-        if (this.cur.t !== 'INDENT') this.err('Después de «:» hace falta escribir el bloque en las líneas siguientes, con sangría (4 espacios).', colon.line);
-        this.next();
-        const body = [];
-        while (this.cur.t !== 'DEDENT' && this.cur.t !== 'EOF') body.push(this.parseStatement());
-        if (this.cur.t === 'DEDENT') this.next();
-        return body;
-      }
-      const s = this.parseSimple();
-      if (this.cur.t === 'NEWLINE') this.next();
-      return [s];
-    }
-
-    parseCond() {
-      const e = this.parseExpr();
-      if (this.isOp('=')) this.err('Para comparar se usan dos signos «==». Un solo «=» sirve para guardar un valor en una variable.', this.cur.line);
-      return e;
-    }
-
-    parseIf() {
-      const line = this.next().line;
-      const cond = this.parseCond();
-      const body = this.parseBlock();
-      let orelse = [];
-      if (this.isKw('elif')) orelse = [this.parseIf()];
-      else if (this.isKw('else')) { this.next(); orelse = this.parseBlock(); }
-      return { type: 'If', cond, body, orelse, line };
-    }
-
-    parseWhile() {
-      const line = this.next().line;
-      const cond = this.parseCond();
-      return { type: 'While', cond, body: this.parseBlock(), line };
-    }
-
-    parseFor() {
-      const line = this.next().line;
-      const v = this.cur;
-      if (v.t !== 'NAME' || KEYWORDS.has(v.v)) this.err('Después de «for» va el nombre de la variable que cambia en cada vuelta. Ejemplo: for i in range(3):', line);
-      this.next();
-      if (!this.isKw('in')) this.err('Falta la palabra «in». Ejemplo: for i in range(3):', line);
-      this.next();
-      const iter = this.parseExpr();
-      return { type: 'For', name: v.v, iter, body: this.parseBlock(), line };
-    }
-
-    parseDef() {
-      const line = this.next().line;
-      const nameTok = this.cur;
-      if (nameTok.t !== 'NAME' || KEYWORDS.has(nameTok.v)) this.err('Después de «def» va el nombre de la función. Ejemplo: def saludar():', line);
-      this.next();
-      if (!this.isOp('(')) this.err('Después del nombre de la función van paréntesis: def nombre():', line);
-      this.next();
-      const params = [];
-      while (!this.isOp(')')) {
-        const p = this.cur;
-        if (p.t !== 'NAME' || KEYWORDS.has(p.v)) this.err('Dentro de los paréntesis de def van los nombres de los parámetros, separados por comas.', line);
-        this.next();
-        let def = null;
-        if (this.isOp('=')) { this.next(); def = this.parseExpr(); }
-        params.push({ name: p.v, def });
-        if (this.isOp(',')) this.next(); else if (!this.isOp(')')) this.err('Faltan comas o paréntesis en la definición de la función.', line);
-      }
-      this.next();
-      return { type: 'Def', name: nameTok.v, params, body: this.parseBlock(), line };
-    }
-
-    parseSimple() {
-      const t = this.cur;
-      const line = t.line;
-      if (t.t === 'NAME') {
-        if (t.v === 'pass') { this.next(); return { type: 'Pass', line }; }
-        if (t.v === 'break') { this.next(); return { type: 'Break', line }; }
-        if (t.v === 'continue') { this.next(); return { type: 'Continue', line }; }
-        if (t.v === 'return') {
-          this.next();
-          const value = (this.cur.t === 'NEWLINE' || this.cur.t === 'EOF') ? null : this.parseExpr();
-          return { type: 'Return', value, line };
-        }
-        if (t.v === 'global') {
-          this.next(); const names = [];
-          while (this.cur.t === 'NAME') { names.push(this.next().v); if (this.isOp(',')) this.next(); }
-          return { type: 'Global', names, line };
-        }
-      }
-      const e = this.parseExpr();
-      if (this.isOp('=')) {
-        const parts = [e];
-        while (this.isOp('=')) { this.next(); parts.push(this.parseExpr()); }
-        const value = parts.pop();
-        for (const tg of parts) {
-          if (tg.type === 'Const') this.err('Al lado izquierdo del «=» debe ir el nombre de una variable (por ejemplo: vida = 100), no un valor.', line);
-          if (tg.type !== 'Name' && tg.type !== 'Subscript') this.err('Al lado izquierdo del «=» debe ir el nombre de una variable.', line);
-        }
-        return { type: 'Assign', targets: parts, value, line };
-      }
-      if (this.cur.t === 'OP' && AUG.has(this.cur.v)) {
-        const op = this.next().v.slice(0, -1);
-        if (e.type !== 'Name' && e.type !== 'Subscript') this.err('Solo se puede usar «+=», «-=»… con el nombre de una variable.', line);
-        return { type: 'AugAssign', op, target: e, value: this.parseExpr(), line };
-      }
-      return { type: 'ExprStmt', expr: e, line };
-    }
-
-    parseExpr() {
-      const e = this.parseOr();
-      if (this.isKw('if')) {
-        const line = this.next().line;
-        const cond = this.parseOr();
-        if (!this.isKw('else')) this.err('Una expresión «a if condicion else b» necesita su «else».', line);
-        this.next();
-        return { type: 'Cond', cond, a: e, b: this.parseExpr(), line };
-      }
-      return e;
-    }
-    parseOr() {
-      let l = this.parseAnd();
-      while (this.isKw('or')) { const line = this.next().line; l = { type: 'BoolOp', op: 'or', a: l, b: this.parseAnd(), line }; }
-      return l;
-    }
-    parseAnd() {
-      let l = this.parseNot();
-      while (this.isKw('and')) { const line = this.next().line; l = { type: 'BoolOp', op: 'and', a: l, b: this.parseNot(), line }; }
-      return l;
-    }
-    parseNot() {
-      if (this.isKw('not')) { const line = this.next().line; return { type: 'Not', e: this.parseNot(), line }; }
-      return this.parseCompare();
-    }
-    parseCompare() {
-      const left = this.parseArith();
-      const ops = [];
-      const line = this.cur.line;
-      for (;;) {
-        const t = this.cur;
-        let op = null;
-        if (t.t === 'OP' && ['==', '!=', '<', '>', '<=', '>='].includes(t.v)) { op = t.v; this.next(); }
-        else if (this.isKw('in')) { op = 'in'; this.next(); }
-        else if (this.isKw('not') && this.toks[this.p + 1] && this.toks[this.p + 1].t === 'NAME' && this.toks[this.p + 1].v === 'in') { op = 'not in'; this.next(); this.next(); }
-        else if (this.isKw('is')) {
-          this.next();
-          if (this.isKw('not')) { this.next(); op = 'is not'; } else op = 'is';
-        } else break;
-        ops.push({ op, right: this.parseArith() });
-      }
-      return ops.length ? { type: 'Compare', left, ops, line } : left;
-    }
-    parseArith() {
-      let l = this.parseTerm();
-      while (this.cur.t === 'OP' && (this.cur.v === '+' || this.cur.v === '-')) {
-        const o = this.next(); l = { type: 'Bin', op: o.v, a: l, b: this.parseTerm(), line: o.line };
-      }
-      return l;
-    }
-    parseTerm() {
-      let l = this.parseFactor();
-      while (this.cur.t === 'OP' && ['*', '/', '//', '%'].includes(this.cur.v)) {
-        const o = this.next(); l = { type: 'Bin', op: o.v, a: l, b: this.parseFactor(), line: o.line };
-      }
-      return l;
-    }
-    parseFactor() {
-      if (this.cur.t === 'OP' && (this.cur.v === '-' || this.cur.v === '+')) {
-        const o = this.next(); return { type: 'Unary', op: o.v, e: this.parseFactor(), line: o.line };
-      }
-      return this.parsePower();
-    }
-    parsePower() {
-      const base = this.parsePostfix();
-      if (this.isOp('**')) { const o = this.next(); return { type: 'Bin', op: '**', a: base, b: this.parseFactor(), line: o.line }; }
-      return base;
-    }
-    parsePostfix() {
-      let e = this.parseAtom();
-      for (;;) {
-        if (this.isOp('(')) {
-          const line = this.next().line;
-          const args = [], kwargs = [];
-          while (!this.isOp(')')) {
-            if (this.cur.t === 'NAME' && this.toks[this.p + 1] && this.toks[this.p + 1].t === 'OP' && this.toks[this.p + 1].v === '=') {
-              const k = this.next().v; this.next(); kwargs.push([k, this.parseExpr()]);
-            } else args.push(this.parseExpr());
-            if (this.isOp(',')) this.next(); else if (!this.isOp(')')) this.err('Faltan comas o falta cerrar el paréntesis «)».', line);
-          }
-          this.next();
-          e = { type: 'Call', func: e, args, kwargs, line };
-        } else if (this.isOp('[')) {
-          const line = this.next().line;
-          let a = null, b = null, slice = false;
-          if (!this.isOp(':')) a = this.parseExpr();
-          if (this.isOp(':')) { slice = true; this.next(); if (!this.isOp(']')) b = this.parseExpr(); }
-          if (!this.isOp(']')) this.err('Falta cerrar el corchete «]».', line);
-          this.next();
-          e = slice ? { type: 'Slice', obj: e, a, b, line } : { type: 'Subscript', obj: e, index: a, line };
-        } else if (this.isOp('.')) {
-          const line = this.next().line;
-          const n = this.cur;
-          if (n.t !== 'NAME') this.err('Después del punto va el nombre de un método (por ejemplo: lista.append(3)).', line);
-          this.next();
-          e = { type: 'Attr', obj: e, name: n.v, line };
-        } else break;
-      }
-      return e;
-    }
-    parseAtom() {
-      const t = this.cur;
-      if (t.t === 'NUM') { this.next(); return { type: 'Const', v: t.v, line: t.line }; }
-      if (t.t === 'STR') {
-        this.next(); let s = t.v;
-        while (this.cur.t === 'STR') s += this.next().v;
-        return { type: 'Const', v: s, line: t.line };
-      }
-      if (t.t === 'FSTR') { this.next(); return this.parseFString(t.v, t.line); }
-      if (t.t === 'NAME') {
-        if (t.v === 'True') { this.next(); return { type: 'Const', v: true, line: t.line }; }
-        if (t.v === 'False') { this.next(); return { type: 'Const', v: false, line: t.line }; }
-        if (t.v === 'None') { this.next(); return { type: 'Const', v: null, line: t.line }; }
-        if (KEYWORDS.has(t.v)) this.err(`«${t.v}» es una palabra reservada de Python y aquí no puede ir.`, t.line);
-        if (UNSUPPORTED.has(t.v)) this.err(`«${t.v}» todavía no está disponible en este mini-Python del juego.`, t.line);
-        this.next(); return { type: 'Name', name: t.v, line: t.line };
-      }
-      if (t.t === 'OP') {
-        if (t.v === '(') {
-          this.next();
-          if (this.isOp(')')) this.err('Los paréntesis están vacíos: falta un valor adentro.', t.line);
-          const e = this.parseExpr();
-          if (this.isOp(',')) this.err('Las tuplas (valores separados por coma entre paréntesis) todavía no están disponibles. Usa una lista con [ ].', t.line);
-          if (!this.isOp(')')) this.err('Falta cerrar el paréntesis «)».', t.line);
-          this.next(); return e;
-        }
-        if (t.v === '[') {
-          this.next(); const items = [];
-          while (!this.isOp(']')) {
-            items.push(this.parseExpr());
-            if (this.isOp(',')) this.next(); else if (!this.isOp(']')) this.err('Faltan comas o falta cerrar el corchete «]» de la lista.', t.line);
-          }
-          this.next(); return { type: 'List', items, line: t.line };
-        }
-        if (t.v === '{') {
-          this.next(); const pairs = [];
-          while (!this.isOp('}')) {
-            const k = this.parseExpr();
-            if (!this.isOp(':')) this.err('En un diccionario cada llave lleva «:» y su valor. Ejemplo: {"vida": 100}', t.line);
-            this.next();
-            pairs.push([k, this.parseExpr()]);
-            if (this.isOp(',')) this.next(); else if (!this.isOp('}')) this.err('Faltan comas o falta cerrar la llave «}» del diccionario.', t.line);
-          }
-          this.next(); return { type: 'Dict', pairs, line: t.line };
-        }
-      }
-      this.unexpected();
-      return null;
-    }
-    parseFString(text, line) {
-      const parts = [];
-      let lit = '', i = 0;
-      while (i < text.length) {
-        const c = text[i];
-        if (c === '{' && text[i + 1] === '{') { lit += '{'; i += 2; continue; }
-        if (c === '}' && text[i + 1] === '}') { lit += '}'; i += 2; continue; }
-        if (c === '{') {
-          const end = text.indexOf('}', i);
-          if (end < 0) throw new PyError('SyntaxError', 'En un f-string falta cerrar una llave «}».', line);
-          let inner = text.slice(i + 1, end), spec = null;
-          const m = inner.match(/^(.*):(\.\d+f)$/);
-          if (m) { inner = m[1]; spec = m[2]; }
-          if (!inner.trim()) throw new PyError('SyntaxError', 'En un f-string hay unas llaves {} vacías.', line);
-          const sub = new Parser(tokenize(inner));
-          const expr = sub.parseExpr();
-          if (sub.cur.t !== 'NEWLINE' && sub.cur.t !== 'EOF') throw new PyError('SyntaxError', 'Algo no cuadra dentro de las llaves del f-string.', line);
-          if (lit) { parts.push({ lit }); lit = ''; }
-          parts.push({ expr, spec });
-          i = end + 1; continue;
-        }
-        lit += c; i++;
-      }
-      if (lit) parts.push({ lit });
-      return { type: 'FString', parts, line };
     }
   }
 
-  // ------------------------------------------------------------- intérprete
-  class Scope {
-    constructor(parent) { this.vars = new Map(); this.parent = parent || null; this.globals = null; }
+  function llamar(f, args, linea) {
+    paso(linea);
+    if (typeof f === 'function') return f(args, linea); // función integrada
+    if (!f || !f.cuerpo) fallo('TypeError', `No se puede «llamar» a ${tipoEs(f)} como si fuera una función. ¿Pusiste paréntesis de más?`, linea);
+    if (args.length !== f.params.length) fallo('TypeError', `${f.nombre}() necesita ${f.params.length} dato(s) y le pasaste ${args.length}.`, linea);
+    if (profundidad > 120) fallo('RecursionError', 'La función se llama a sí misma demasiadas veces sin parar (recursión sin fin).', linea);
+    const local = {}; // variables propias de la función
+    f.params.forEach((nombre, i) => { local[nombre] = args[i]; });
+    profundidad++;
+    const r = ejecutar(f.cuerpo, local);
+    profundidad--;
+    return r && r.t === 'devolver' ? r.v : null;
   }
 
-  class Interp {
-    constructor(opts) {
-      this.out = [];
-      this.outLen = 0;
-      this.steps = 0;
-      this.maxSteps = opts.maxSteps || 40000;
-      this.depth = 0;
-      this.globalScope = new Scope(null);
-      this.builtins = this.makeBuiltins();
-    }
+  function llamarMetodo(obj, nombre, args, linea) {
+    if (typeof obj === 'string' && nombre === 'upper') return obj.toUpperCase();
+    if (typeof obj === 'string' && nombre === 'lower') return obj.toLowerCase();
+    if (Array.isArray(obj) && nombre === 'append') { obj.push(args[0]); return null; }
+    if (Array.isArray(obj) && nombre === 'pop') return obj.length ? obj.pop() : fallo('IndexError', 'No se puede sacar un elemento de una lista vacía.', linea);
+    return fallo('TypeError', `${tipoEs(obj)} no tiene la acción «.${nombre}()».`, linea);
+  }
 
-    write(s) {
-      this.outLen += s.length;
-      if (this.outLen > 20000) throw new PyError('Timeout', 'Tu programa imprimió demasiado texto: puede haber un bucle que nunca termina.', null);
-      this.out.push(s);
+  function asignar(destino, v, ambito) {
+    if (destino.t === 'nombre') { (profundidad > 0 ? ambito : global)[destino.v] = v; return; }
+    const lista = evaluar(destino.obj, ambito);
+    if (!Array.isArray(lista)) fallo('TypeError', `No se puede asignar con [ ] sobre ${tipoEs(lista)}.`, destino.linea);
+    lista[posicion(lista, evaluar(destino.i, ambito), destino.linea)] = v;
+  }
+
+  // Ejecuta una lista de instrucciones. Devuelve una señal si hay return/break/continue
+  function ejecutar(lista, ambito) {
+    for (const s of lista) {
+      const r = una(s, ambito);
+      if (r) return r;
     }
-    tick(line) {
-      if (++this.steps > this.maxSteps) {
-        throw new PyError('Timeout', 'Tu programa tardó demasiado y se detuvo: puede haber un bucle que nunca termina. Revisa que la condición del while llegue a ser falsa.', line);
+  }
+  function una(s, ambito) {
+    paso(s.linea);
+    switch (s.t) {
+      case 'expr': evaluar(s.e, ambito); break;
+      case 'asignar': asignar(s.destino, evaluar(s.valor, ambito), ambito); break;
+      case 'aug': asignar(s.destino, operar(s.op, evaluar(s.destino, ambito), evaluar(s.valor, ambito), s.linea), ambito); break;
+      case 'si': return ejecutar(verdadero(evaluar(s.cond, ambito)) ? s.cuerpo : s.sino, ambito);
+      case 'mientras':
+        while (verdadero(evaluar(s.cond, ambito))) {
+          paso(s.linea);
+          const r = ejecutar(s.cuerpo, ambito);
+          if (r && r.t === 'romper') break;
+          if (r && r.t === 'devolver') return r;
+        }
+        break;
+      case 'para': {
+        const cosas = evaluar(s.iter, ambito);
+        if (typeof cosas !== 'string' && !Array.isArray(cosas)) fallo('TypeError', `No se puede recorrer ${tipoEs(cosas)} con un for. Usa una lista, un texto o range(...).`, s.linea);
+        for (const x of Array.from(cosas)) {
+          paso(s.linea);
+          (profundidad > 0 ? ambito : global)[s.variable] = x;
+          const r = ejecutar(s.cuerpo, ambito);
+          if (r && r.t === 'romper') break;
+          if (r && r.t === 'devolver') return r;
+        }
+        break;
       }
-    }
-
-    lookup(name, scope, line) {
-      for (let s = scope; s; s = s.parent) if (s.vars.has(name)) return s.vars.get(name);
-      if (Object.prototype.hasOwnProperty.call(this.builtins, name)) return this.builtins[name];
-      const cands = [];
-      for (let s = scope; s; s = s.parent) for (const k of s.vars.keys()) cands.push(k);
-      for (const k of Object.keys(this.builtins)) cands.push(k);
-      let best = null, bd = 99;
-      for (const c of new Set(cands)) {
-        const d = lev(name.toLowerCase(), c.toLowerCase());
-        if (d < bd) { bd = d; best = c; }
-      }
-      const tip = best && bd <= Math.max(1, Math.floor(name.length / 3)) ? ` ¿Quisiste decir «${best}»?` : ' ¿La creaste antes con «=»? Las mayúsculas y minúsculas importan.';
-      throw new PyError('NameError', `No existe nada llamado «${name}».${tip}`, line);
-    }
-
-    assign(t, v, scope) {
-      if (t.type === 'Name') {
-        const s = scope.globals && scope.globals.has(t.name) ? this.globalScope : scope;
-        s.vars.set(t.name, v);
-      } else if (t.type === 'Subscript') {
-        const obj = this.eval(t.obj, scope);
-        const idx = this.eval(t.index, scope);
-        if (Array.isArray(obj)) {
-          const i = this.listIndex(obj, idx, t.line);
-          obj[i] = v;
-        } else if (obj instanceof Map) obj.set(dictKey(idx, t.line), v);
-        else throw typeErr(`No se puede asignar con [ ] sobre ${tes(obj)}.`, t.line);
-      }
-    }
-
-    listIndex(arr, idx, line) {
-      if (typeof idx !== 'number') throw typeErr('El número de posición (índice) debe ser un entero.', line);
-      const i = idx < 0 ? arr.length + idx : idx;
-      if (i < 0 || i >= arr.length) throw new PyError('IndexError', `La posición ${idx} no existe: la lista tiene ${arr.length} elemento(s) y empieza en la posición 0.`, line);
-      return i;
-    }
-
-    execBlock(stmts, scope) {
-      for (const s of stmts) { const r = this.exec(s, scope); if (r) return r; }
-      return null;
-    }
-
-    exec(s, scope) {
-      this.tick(s.line);
-      switch (s.type) {
-        case 'ExprStmt': this.eval(s.expr, scope); return null;
-        case 'Pass': return null;
-        case 'Assign': {
-          const v = this.eval(s.value, scope);
-          for (const t of s.targets) this.assign(t, v, scope);
-          return null;
-        }
-        case 'AugAssign': {
-          const cur = this.eval(s.target, scope);
-          const v = this.eval(s.value, scope);
-          this.assign(s.target, binop(s.op, cur, v, s.line), scope);
-          return null;
-        }
-        case 'If': return this.execBlock(truthy(this.eval(s.cond, scope)) ? s.body : s.orelse, scope);
-        case 'While':
-          while (truthy(this.eval(s.cond, scope))) {
-            this.tick(s.line);
-            const r = this.execBlock(s.body, scope);
-            if (r) { if (r.t === 'break') break; if (r.t === 'continue') continue; return r; }
-          }
-          return null;
-        case 'For': {
-          const it = iterate(this.eval(s.iter, scope), s.line);
-          for (const x of it) {
-            this.tick(s.line);
-            this.assign({ type: 'Name', name: s.name }, x, scope);
-            const r = this.execBlock(s.body, scope);
-            if (r) { if (r.t === 'break') break; if (r.t === 'continue') continue; return r; }
-          }
-          return null;
-        }
-        case 'Def': {
-          const params = s.params.map((p) => ({ name: p.name, hasDef: !!p.def, def: p.def ? this.eval(p.def, scope) : undefined }));
-          scope.vars.set(s.name, { kind: 'func', name: s.name, params, body: s.body, closure: scope });
-          return null;
-        }
-        case 'Return':
-          if (this.depth === 0) throw new PyError('SyntaxError', '«return» solo se puede usar dentro de una función (dentro de un def).', s.line);
-          return { t: 'return', v: s.value ? this.eval(s.value, scope) : null };
-        case 'Break': return { t: 'break' };
-        case 'Continue': return { t: 'continue' };
-        case 'Global':
-          if (!scope.globals) scope.globals = new Set();
-          s.names.forEach((n) => scope.globals.add(n));
-          return null;
-        default: throw new PyError('SyntaxError', 'Instrucción no soportada.', s.line);
-      }
-    }
-
-    eval(n, scope) {
-      switch (n.type) {
-        case 'Const': return n.v;
-        case 'Name': return this.lookup(n.name, scope, n.line);
-        case 'List': return n.items.map((e) => this.eval(e, scope));
-        case 'Dict': {
-          const m = new Map();
-          for (const [k, v] of n.pairs) m.set(dictKey(this.eval(k, scope), n.line), this.eval(v, scope));
-          return m;
-        }
-        case 'Bin': return binop(n.op, this.eval(n.a, scope), this.eval(n.b, scope), n.line);
-        case 'Unary': {
-          const v = this.eval(n.e, scope);
-          if (!isNumber(v)) throw typeErr(`No se puede usar «${n.op}» delante de ${tes(v)}.`, n.line);
-          if (n.op === '+') return typeof v === 'boolean' ? nv(v) : v;
-          return isFl(v) ? new Fl(-v.v) : -nv(v);
-        }
-        case 'BoolOp': {
-          const a = this.eval(n.a, scope);
-          if (n.op === 'and') return truthy(a) ? this.eval(n.b, scope) : a;
-          return truthy(a) ? a : this.eval(n.b, scope);
-        }
-        case 'Not': return !truthy(this.eval(n.e, scope));
-        case 'Cond': return truthy(this.eval(n.cond, scope)) ? this.eval(n.a, scope) : this.eval(n.b, scope);
-        case 'Compare': {
-          let left = this.eval(n.left, scope);
-          for (const { op, right: re } of n.ops) {
-            const right = this.eval(re, scope);
-            let ok;
-            if (op === '==') ok = pyEq(left, right);
-            else if (op === '!=') ok = !pyEq(left, right);
-            else if (op === 'in') ok = contains(right, left, n.line);
-            else if (op === 'not in') ok = !contains(right, left, n.line);
-            else if (op === 'is') ok = left === right || (isNumber(left) && isNumber(right) && pyEq(left, right));
-            else if (op === 'is not') ok = !(left === right || (isNumber(left) && isNumber(right) && pyEq(left, right)));
-            else ok = compare(op, left, right, n.line);
-            if (!ok) return false;
-            left = right;
-          }
-          return true;
-        }
-        case 'FString': {
-          let out = '';
-          for (const p of n.parts) {
-            if (p.lit !== undefined) out += p.lit;
-            else {
-              const v = this.eval(p.expr, scope);
-              if (p.spec) {
-                if (!isNumber(v)) throw typeErr('El formato «.2f» solo sirve con números.', n.line);
-                out += nv(v).toFixed(parseInt(p.spec.slice(1), 10));
-              } else out += str(v);
-            }
-          }
-          return out;
-        }
-        case 'Subscript': {
-          const obj = this.eval(n.obj, scope);
-          const idx = this.eval(n.index, scope);
-          if (Array.isArray(obj)) return obj[this.listIndex(obj, idx, n.line)];
-          if (typeof obj === 'string') {
-            if (typeof idx !== 'number') throw typeErr('El número de posición (índice) debe ser un entero.', n.line);
-            const i = idx < 0 ? obj.length + idx : idx;
-            if (i < 0 || i >= obj.length) throw new PyError('IndexError', `La posición ${idx} no existe: el texto tiene ${obj.length} letra(s).`, n.line);
-            return obj[i];
-          }
-          if (obj instanceof Map) {
-            const k = dictKey(idx, n.line);
-            if (!obj.has(k)) throw new PyError('KeyError', `La llave ${repr(idx)} no existe en el diccionario.`, n.line);
-            return obj.get(k);
-          }
-          throw typeErr(`No se puede usar [ ] sobre ${tes(obj)}.`, n.line);
-        }
-        case 'Slice': {
-          const obj = this.eval(n.obj, scope);
-          if (!Array.isArray(obj) && typeof obj !== 'string') throw typeErr(`No se puede cortar con [a:b] ${tes(obj)}.`, n.line);
-          const a = n.a ? this.eval(n.a, scope) : 0;
-          const b = n.b ? this.eval(n.b, scope) : obj.length;
-          if (typeof a !== 'number' || typeof b !== 'number') throw typeErr('Los límites de un corte [a:b] deben ser enteros.', n.line);
-          return obj.slice(a, b);
-        }
-        case 'Attr': throw typeErr(`«.${n.name}» debe usarse con paréntesis, como una acción: algo.${n.name}(...)`, n.line);
-        case 'Call': {
-          if (n.func.type === 'Attr') {
-            const obj = this.eval(n.func.obj, scope);
-            const args = n.args.map((a) => this.eval(a, scope));
-            return this.callMethod(obj, n.func.name, args, n.line);
-          }
-          const f = this.eval(n.func, scope);
-          const args = n.args.map((a) => this.eval(a, scope));
-          const kw = {};
-          for (const [k, e] of n.kwargs) kw[k] = this.eval(e, scope);
-          return this.call(f, args, kw, n.line);
-        }
-        default: throw new PyError('SyntaxError', 'Expresión no soportada.', n.line);
-      }
-    }
-
-    call(f, args, kw, line) {
-      this.tick(line);
-      if (f && f.kind === 'builtin') return f.fn(args, kw, line);
-      if (f && f.kind === 'func') return this.callUser(f, args, kw, line);
-      throw typeErr(`No se puede «llamar» a ${tes(f)} como si fuera una función. ¿Pusiste paréntesis de más?`, line);
-    }
-
-    callUser(f, args, kw, line) {
-      if (this.depth > 120) throw new PyError('RecursionError', 'La función se llama a sí misma demasiadas veces sin parar (recursión sin fin).', line);
-      const p = f.params;
-      if (args.length > p.length) throw typeErr(`${f.name}() recibe ${p.length} dato(s) pero le pasaste ${args.length}.`, line);
-      const local = new Scope(f.closure);
-      for (let i = 0; i < p.length; i++) {
-        const name = p[i].name;
-        let v;
-        if (i < args.length) v = args[i];
-        else if (Object.prototype.hasOwnProperty.call(kw, name)) v = kw[name];
-        else if (p[i].hasDef) v = p[i].def;
-        else throw typeErr(`Falta un dato al llamar a ${f.name}(): no le diste valor a «${name}».`, line);
-        local.vars.set(name, v);
-      }
-      for (const k of Object.keys(kw)) if (!p.some((q) => q.name === k)) throw typeErr(`${f.name}() no tiene ningún parámetro llamado «${k}».`, line);
-      this.depth++;
-      try {
-        const r = this.execBlock(f.body, local);
-        return r && r.t === 'return' ? r.v : null;
-      } finally { this.depth--; }
-    }
-
-    callMethod(obj, name, args, line) {
-      const bad = () => typeErr(`${tes(obj)} no tiene la acción «.${name}()».`, line);
-      if (typeof obj === 'string') {
-        switch (name) {
-          case 'upper': return obj.toUpperCase();
-          case 'lower': return obj.toLowerCase();
-          case 'strip': return obj.trim();
-          case 'replace': return obj.split(String(args[0])).join(String(args[1]));
-          case 'split': return args.length ? obj.split(String(args[0])) : obj.trim().split(/\s+/).filter((x) => x !== '');
-          case 'join': return [...iterate(args[0], line)].map((x) => {
-            if (typeof x !== 'string') throw typeErr('join() solo une textos. Convierte los números con str(...).', line);
-            return x;
-          }).join(obj);
-          case 'startswith': return obj.startsWith(String(args[0]));
-          case 'endswith': return obj.endsWith(String(args[0]));
-          case 'count': return obj.split(String(args[0])).length - 1;
-          default: throw bad();
-        }
-      }
-      if (Array.isArray(obj)) {
-        switch (name) {
-          case 'append': if (args.length !== 1) throw typeErr('append() recibe exactamente 1 dato.', line); obj.push(args[0]); return null;
-          case 'pop': {
-            if (!obj.length) throw new PyError('IndexError', 'No se puede sacar un elemento de una lista vacía.', line);
-            return args.length ? obj.splice(this.listIndex(obj, args[0], line), 1)[0] : obj.pop();
-          }
-          case 'insert': obj.splice(Math.max(0, args[0]), 0, args[1]); return null;
-          case 'reverse': obj.reverse(); return null;
-          case 'sort': obj.sort((a, b) => (compare('<', a, b, line) ? -1 : compare('<', b, a, line) ? 1 : 0)); return null;
-          case 'count': return obj.filter((x) => pyEq(x, args[0])).length;
-          case 'index': {
-            const i = obj.findIndex((x) => pyEq(x, args[0]));
-            if (i < 0) throw new PyError('ValueError', `${repr(args[0])} no está en la lista.`, line);
-            return i;
-          }
-          default: throw bad();
-        }
-      }
-      if (obj instanceof Map) {
-        switch (name) {
-          case 'keys': return [...obj.keys()];
-          case 'values': return [...obj.values()];
-          case 'get': { const k = dictKey(args[0], line); return obj.has(k) ? obj.get(k) : (args.length > 1 ? args[1] : null); }
-          default: throw bad();
-        }
-      }
-      throw bad();
-    }
-
-    makeBuiltins() {
-      const B = Object.create(null);
-      const self = this;
-      const def = (name, fn) => { B[name] = { kind: 'builtin', name, fn }; };
-      const need = (args, n, name, line) => {
-        if (args.length < n) throw typeErr(`${name}() necesita al menos ${n} dato(s).`, line);
-      };
-      def('print', (args, kw) => {
-        const sep = kw.sep !== undefined ? str(kw.sep) : ' ';
-        const end = kw.end !== undefined ? str(kw.end) : '\n';
-        self.write(args.map(str).join(sep) + end);
-        return null;
-      });
-      def('len', (a, kw, line) => {
-        need(a, 1, 'len', line);
-        const v = a[0];
-        if (typeof v === 'string' || Array.isArray(v)) return v.length;
-        if (v instanceof Map) return v.size;
-        if (isRange(v)) return rangeLen(v);
-        throw typeErr(`len() no funciona con ${tes(v)}.`, line);
-      });
-      def('range', (a, kw, line) => {
-        if (!a.length || a.length > 3) throw typeErr('range() recibe de 1 a 3 números.', line);
-        if (!a.every((x) => typeof x === 'number')) throw typeErr('range() solo acepta números enteros.', line);
-        const r = a.length === 1 ? { start: 0, stop: a[0], step: 1 } : { start: a[0], stop: a[1], step: a[2] === undefined ? 1 : a[2] };
-        if (r.step === 0) throw new PyError('ValueError', 'El paso de range() no puede ser 0.', line);
-        return { kind: 'range', ...r };
-      });
-      def('int', (a, kw, line) => {
-        if (!a.length) return 0;
-        const v = a[0];
-        if (typeof v === 'string') {
-          if (!/^\s*[+-]?\d+\s*$/.test(v)) throw new PyError('ValueError', `No se puede convertir ${repr(v)} en un número entero.`, line);
-          return parseInt(v, 10);
-        }
-        if (isNumber(v)) return Math.trunc(nv(v));
-        throw typeErr(`int() no funciona con ${tes(v)}.`, line);
-      });
-      def('float', (a, kw, line) => {
-        if (!a.length) return new Fl(0);
-        const v = a[0];
-        if (typeof v === 'string') {
-          if (!/^\s*[+-]?(\d+\.?\d*|\.\d+)\s*$/.test(v)) throw new PyError('ValueError', `No se puede convertir ${repr(v)} en un número decimal.`, line);
-          return new Fl(parseFloat(v));
-        }
-        if (isNumber(v)) return new Fl(nv(v));
-        throw typeErr(`float() no funciona con ${tes(v)}.`, line);
-      });
-      def('str', (a) => (a.length ? str(a[0]) : ''));
-      def('bool', (a) => (a.length ? truthy(a[0]) : false));
-      def('abs', (a, kw, line) => {
-        need(a, 1, 'abs', line);
-        if (!isNumber(a[0])) throw typeErr(`abs() no funciona con ${tes(a[0])}.`, line);
-        return isFl(a[0]) ? new Fl(Math.abs(a[0].v)) : Math.abs(nv(a[0]));
-      });
-      def('round', (a, kw, line) => {
-        need(a, 1, 'round', line);
-        const x = nv(a[0]);
-        if (a.length > 1) return new Fl(Number(x.toFixed(a[1])));
-        const r = Math.round(x);
-        return Math.abs(x % 1) === 0.5 ? 2 * Math.round(x / 2) : r;
-      });
-      const pick = (name, better) => (a, kw, line) => {
-        const items = a.length === 1 ? [...iterate(a[0], line)] : a;
-        if (!items.length) throw new PyError('ValueError', `${name}() no puede trabajar con una lista vacía.`, line);
-        return items.reduce((m, x) => (better(x, m, line) ? x : m));
-      };
-      def('max', pick('max', (x, m, line) => compare('>', x, m, line)));
-      def('min', pick('min', (x, m, line) => compare('<', x, m, line)));
-      def('sum', (a, kw, line) => {
-        need(a, 1, 'sum', line);
-        return [...iterate(a[0], line)].reduce((s, x) => binop('+', s, x, line), a.length > 1 ? a[1] : 0);
-      });
-      def('list', (a, kw, line) => (a.length ? [...iterate(a[0], line)] : []));
-      def('sorted', (a, kw, line) => {
-        need(a, 1, 'sorted', line);
-        const arr = [...iterate(a[0], line)];
-        arr.sort((x, y) => (compare('<', x, y, line) ? -1 : compare('<', y, x, line) ? 1 : 0));
-        if (kw.reverse && truthy(kw.reverse)) arr.reverse();
-        return arr;
-      });
-      def('input', (a, kw, line) => { throw new PyError('RuntimeError', 'input() no está disponible dentro del juego: los datos ya vienen dados en cada reto.', line); });
-      return B;
+      case 'def': (profundidad > 0 ? ambito : global)[s.nombre] = { nombre: s.nombre, params: s.params, cuerpo: s.cuerpo }; break;
+      case 'devolver':
+        if (profundidad === 0) fallo('SyntaxError', '«return» solo se puede usar dentro de una función (dentro de un def).', s.linea);
+        return { t: 'devolver', v: s.valor ? evaluar(s.valor, ambito) : null };
+      case 'romper': case 'continuar': return { t: s.t };
     }
   }
 
-  // --------------------------------------------------------------- API pública
-  function run(code, opts) {
-    opts = opts || {};
-    const interp = new Interp(opts);
-    const off = opts.lineOffset || 0;
-    let error = null;
-    const wrap = (e) => {
-      if (e instanceof PyError) {
-        return { type: e.pyType, msg: e.message, line: e.pyLine ? Math.max(1, e.pyLine - off) : null };
-      }
-      if (e instanceof RangeError) return { type: 'RecursionError', msg: 'La función se llama a sí misma demasiadas veces sin parar (recursión sin fin).', line: null };
-      throw e;
-    };
-    try {
-      const prog = new Parser(tokenize(String(code))).parseProgram();
-      const r = interp.execBlock(prog, interp.globalScope);
-      if (r && (r.t === 'break' || r.t === 'continue')) {
-        throw new PyError('SyntaxError', `«${r.t}» solo se puede usar dentro de un bucle (for o while).`, null);
-      }
-    } catch (e) { error = wrap(e); }
-    return {
-      ok: !error,
-      output: interp.out.join(''),
-      error,
-      globals: interp.globalScope.vars,
-      // Evalúa una expresión en el estado final del programa y devuelve su repr().
-      evalExpr(src) {
-        try {
-          const p = new Parser(tokenize(String(src)));
-          const e = p.parseExpr();
-          return { ok: true, value: repr(interp.eval(e, interp.globalScope)) };
-        } catch (e) { return { ok: false, error: wrap(e) }; }
-      },
-    };
-  }
+  // ----- Correr el programa -----
+  const desfase = opciones.lineOffset || 0;
+  const traducir = (e) => {
+    if (!e.tipo) throw e; // error nuestro (no del jugador)
+    return { type: e.tipo, msg: e.message, line: e.linea ? Math.max(1, e.linea - desfase) : null };
+  };
+  let error = null;
+  try {
+    const r = ejecutar(parsear(leerTokens(codigo)), global);
+    if (r && (r.t === 'romper' || r.t === 'continuar')) fallo('SyntaxError', '«break» y «continue» solo se pueden usar dentro de un bucle (for o while).');
+  } catch (e) { error = traducir(e); }
 
-  // Comprueba solo la sintaxis (sin ejecutar).
-  function check(code) {
-    try { new Parser(tokenize(String(code))).parseProgram(); return { ok: true }; }
-    catch (e) {
-      if (e instanceof PyError) return { ok: false, error: { type: e.pyType, msg: e.message, line: e.pyLine } };
-      throw e;
-    }
-  }
+  return {
+    ok: !error,
+    output: salida.join(''),
+    error,
+    // Evalúa una expresión (por ejemplo danio(10, True)) con las variables del programa
+    evalExpr(texto) {
+      try { return { ok: true, value: repr(evaluar(parsear(leerTokens(texto), true), global)) }; }
+      catch (e) { return { ok: false, error: traducir(e) }; }
+    },
+  };
+}
 
-  return { run, check, repr, PyError };
-});
+const PyMini = { run: correr };
+if (typeof module !== 'undefined') module.exports = PyMini;

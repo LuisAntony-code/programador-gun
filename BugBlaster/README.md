@@ -1,15 +1,16 @@
 # BugBlaster: Operación Compilar
 
-**Juego 2D de acción (correr, saltar y disparar) para aprender Python.** Los poderes del robot son código: en cada terminal el jugador resuelve un reto de programación y, al lograrlo, ese código se instala y cambia el juego (más munición, escopeta automática, ráfagas, dash, doble salto, críticos…).
+**Juego 2D de acción (correr, saltar y disparar) para aprender Python.** Los poderes del robot son código: en cada terminal resuelves un reto de programación y, al lograrlo, ese código se instala y cambia el juego (más munición, escopeta automática, ráfagas, dash, doble salto, críticos…).
 
 - 4 mundos: **Variables**, **Condicionales**, **Bucles** y **Funciones**, cada uno con un jefe protegido por un escudo.
-- 16 retos en 4 tipos: completar, ordenar, predecir y escribir/corregir. El código se **ejecuta de verdad** con un mini-intérprete de Python propio (errores en español, «¿quisiste decir…?»).
-- Pensado para que un novato siempre pueda completarlo: pistas, sin castigo por fallar, dificultad de código **guiada/normal/experta** y adaptativa, modo asistido.
+- 16 retos de 4 tipos: completar, ordenar, predecir y escribir/corregir. El código se **ejecuta de verdad** con un mini-intérprete de Python propio (errores en español, «¿quisiste decir…?»).
+- Pensado para que un novato siempre pueda completarlo: pistas, sin castigo por fallar, dificultad de código guiada/normal/experta y adaptativa, modo asistido.
 - Sin dependencias ni instalación: HTML5 + Canvas + JavaScript.
+- Código **sencillo y comentado**: unas 2 300 líneas de código en total.
 
 ## Jugar
 
-Abre `BugBlaster/index.html` en un navegador (Chrome, Edge, Firefox o Safari). Sin internet ni servidor.
+Abre `BugBlaster/index.html` en un navegador (Chrome, Edge, Firefox o Safari). No necesita internet ni servidor.
 Opcional: `cd BugBlaster && python3 -m http.server 8000` y abre <http://localhost:8000>.
 
 | Tecla | Acción |
@@ -20,27 +21,24 @@ Opcional: `cd BugBlaster && python3 -m http.server 8000` y abre <http://localhos
 | `E` | Hackear una terminal |
 | `F` / clic derecho | Ráfaga (mundo 3) |
 | `Shift` | Dash (mundo 4) |
+| `S` / `↓` | Bajar de una plataforma |
 | `Esc` / `P` | Pausa |
 
-## Estructura
+## Cómo está hecho
 
-```
-BugBlaster/
-├─ index.html          página principal
-├─ css/style.css       menús y terminal de hackeo
-├─ js/
-│  ├─ pyinterp.js      mini-intérprete de Python (tokenizador, analizador, evaluador)
-│  ├─ challenges.js    los 16 retos + validación por ejecución
-│  ├─ challenge-ui.js  interfaz de la terminal de hackeo
-│  ├─ levels.js        constructor de mapas y los 4 mundos
-│  ├─ game.js          motor: física, combate, jefes, poderes
-│  ├─ render.js        dibujo procedural en Canvas + HUD
-│  ├─ audio.js         efectos con WebAudio
-│  └─ main.js          menús, opciones, guardado y arranque
-├─ tests/              pruebas automáticas
-├─ tools/              capturas de pantalla y generador del informe
-└─ docs/Informe_BugBlaster.docx   informe técnico con capturas
-```
+Cada archivo hace una sola cosa y se carga en este orden (ver `index.html`):
+
+| Archivo | Qué hace |
+|---|---|
+| `js/pyinterp.js` | Mini-intérprete de Python: lee el código (`leerTokens`), lo organiza (`parsear`) y lo ejecuta (`correr`) |
+| `js/challenges.js` | Los 16 retos y cómo se revisan (ejecutando el código del jugador) |
+| `js/audio.js` | Sonidos sencillos con WebAudio |
+| `js/levels.js` | Los 4 mundos y sus mapas |
+| `js/game.js` | La lógica: jugador, armas, enemigos, jefes, poderes, terminales |
+| `js/render.js` | Todo el dibujo en Canvas y el HUD |
+| `js/challenge-ui.js` | La ventana de hackeo donde se resuelven los retos |
+| `js/main.js` | Menús, opciones y guardado del progreso |
+| `css/style.css` | Estilos de menús y de la ventana de hackeo |
 
 ## Pruebas
 
@@ -48,17 +46,8 @@ BugBlaster/
 node BugBlaster/tests/interp.test.js       # intérprete de Python
 node BugBlaster/tests/challenges.test.js   # los 16 retos (solución válida / incorrectas inválidas)
 node BugBlaster/tests/levels.test.js       # estructura de los mapas
-node BugBlaster/tests/ui.e2e.js            # interfaz de retos con el DOM real (requiere Playwright)
+node BugBlaster/tests/ui.e2e.js            # ventana de retos con el DOM real (requiere Playwright)
 node BugBlaster/tests/bot.e2e.js           # un bot completa los 4 mundos (requiere Playwright)
 ```
 
-## Regenerar las capturas y el informe
-
-```bash
-node BugBlaster/tools/capturar.js <carpeta>                 # capturas del juego (Playwright)
-python3 BugBlaster/tools/capturar_codigo.py <carpeta>       # fragmentos de código resaltados
-python3 BugBlaster/tools/capturar_terminal.py <carpeta>     # salidas de terminal
-node BugBlaster/tools/capturar_codigo.js <carpeta>          # convierte las páginas HTML en imágenes
-node BugBlaster/tools/generar_informe.js                    # genera docs/Informe_BugBlaster.docx
-```
-El generador lee las imágenes de `BugBlaster/docs/img/` (no se versiona: se regenera con los comandos anteriores).
+> El informe `docs/Informe_BugBlaster.docx` describe la **primera versión** del juego (más larga). El juego se ve y funciona igual; solo el código es más corto y simple.

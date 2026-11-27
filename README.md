@@ -16,4 +16,4 @@ Opcional: `cd BugBlaster && python3 -m http.server 8000` y abre <http://localhos
 ## Más información
 
 - Guía completa del proyecto, controles, pruebas y estructura: [`BugBlaster/README.md`](BugBlaster/README.md)
-- Informe técnico con capturas del código y del juego: [`BugBlaster/docs/Informe_BugBlaster.docx`](BugBlaster/docs/Informe_BugBlaster.docx)
+- Informe técnico de la primera versión del juego: [`BugBlaster/docs/Informe_BugBlaster.docx`](BugBlaster/docs/Informe_BugBlaster.docx)
