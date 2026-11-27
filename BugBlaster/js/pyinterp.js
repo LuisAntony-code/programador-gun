@@ -40,12 +40,12 @@ const PIEZA = /\s*(?:(#.*)|(\d+\.\d+|\d+)|(f?"[^"]*"|f?'[^']*')|([A-Za-z_À-ɏ][
 
 function leerTokens(codigo) {
   const tokens = [];
-  const niveles = [0]; // sangrías abiertas
+  const niveles = [0];
   const filas = codigo.replace(/\r/g, '').split('\n');
 
   filas.forEach((fila, i) => {
     const linea = i + 1;
-    if (fila.trim() === '' || fila.trim()[0] === '#') return; // vacía o comentario
+    if (fila.trim() === '' || fila.trim()[0] === '#') return;
 
     const espacios = fila.match(/^[ \t]*/)[0].replace(/\t/g, '    ').length;
     if (espacios > niveles[niveles.length - 1]) {
@@ -67,7 +67,7 @@ function leerTokens(codigo) {
         if (c === '"' || c === "'") fallo('SyntaxError', 'Falta cerrar las comillas de un texto.', linea);
         fallo('SyntaxError', `No entiendo el símbolo «${c}».`, linea);
       }
-      if (m[1]) break; // comentario
+      if (m[1]) break;
       if (m[2]) tokens.push({ t: 'num', v: m[2].includes('.') ? new Dec(parseFloat(m[2])) : parseInt(m[2], 10), linea });
       else if (m[3]) tokens.push({ t: m[3][0] === 'f' ? 'fstr' : 'texto', v: m[3].replace(/^f/, '').slice(1, -1).replace(/\\n/g, '\n'), linea });
       else if (m[4]) tokens.push({ t: 'nombre', v: m[4], linea });
@@ -81,7 +81,7 @@ function leerTokens(codigo) {
   return tokens;
 }
 
-const NIVELES = [['or'], ['and'], null, ['+', '-'], ['*', '/', '//', '%']]; // el nivel 2 son las comparaciones
+const NIVELES = [['or'], ['and'], null, ['+', '-'], ['*', '/', '//', '%']];
 const COMPARADORES = ['==', '!=', '<', '>', '<=', '>=', 'in'];
 
 function parsear(tokens, soloExpresion) {
@@ -166,7 +166,7 @@ function parsear(tokens, soloExpresion) {
   function bloque() {
     if (!esOp(':')) error('Falta el signo «:» al final de la línea.', tokens[p - 1].linea);
     const dosPuntos = tomar();
-    if (ver().t !== 'NL') { const s = simple(); if (ver().t === 'NL') tomar(); return [s]; } // if x: print(1)
+    if (ver().t !== 'NL') { const s = simple(); if (ver().t === 'NL') tomar(); return [s]; }
     tomar();
     if (ver().t !== 'INDENT') error('Después de «:» hace falta escribir el bloque en las líneas siguientes, con sangría (4 espacios).', dosPuntos.linea);
     tomar();
@@ -181,7 +181,7 @@ function parsear(tokens, soloExpresion) {
     return e;
   }
   function si() {
-    const linea = tomar().linea; // if o elif
+    const linea = tomar().linea;
     const cond = condicion();
     const cuerpo = bloque();
     let sino = [];
@@ -259,7 +259,7 @@ function parsear(tokens, soloExpresion) {
 
 function correr(codigo, opciones = {}) {
   const salida = [];
-  const global = {}; // variables del programa
+  const global = {};
   let pasos = 0, profundidad = 0, letras = 0;
 
   function paso(linea) {
@@ -382,11 +382,11 @@ function correr(codigo, opciones = {}) {
 
   function llamar(f, args, linea) {
     paso(linea);
-    if (typeof f === 'function') return f(args, linea); // función integrada
+    if (typeof f === 'function') return f(args, linea);
     if (!f || !f.cuerpo) fallo('TypeError', `No se puede «llamar» a ${tipoEs(f)} como si fuera una función. ¿Pusiste paréntesis de más?`, linea);
     if (args.length !== f.params.length) fallo('TypeError', `${f.nombre}() necesita ${f.params.length} dato(s) y le pasaste ${args.length}.`, linea);
     if (profundidad > 120) fallo('RecursionError', 'La función se llama a sí misma demasiadas veces sin parar (recursión sin fin).', linea);
-    const local = {}; // variables propias de la función
+    const local = {};
     f.params.forEach((nombre, i) => { local[nombre] = args[i]; });
     profundidad++;
     const r = ejecutar(f.cuerpo, local);
@@ -452,7 +452,7 @@ function correr(codigo, opciones = {}) {
 
   const desfase = opciones.lineOffset || 0;
   const traducir = (e) => {
-    if (!e.tipo) throw e; // error nuestro (no del jugador)
+    if (!e.tipo) throw e;
     return { type: e.tipo, msg: e.message, line: e.linea ? Math.max(1, e.linea - desfase) : null };
   };
   let error = null;
@@ -474,4 +474,3 @@ function correr(codigo, opciones = {}) {
 
 const PyMini = { run: correr };
 if (typeof module !== 'undefined') module.exports = PyMini;
-

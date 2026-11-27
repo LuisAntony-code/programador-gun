@@ -14,9 +14,9 @@ function resaltar(codigo) {
   }
   return html + esc(codigo.slice(fin));
 }
-const sangrar = (linea) => resaltar(linea).replace(/^ +/, (e) => '&nbsp;'.repeat(e.length)); // conserva los espacios del inicio
+const sangrar = (linea) => resaltar(linea).replace(/^ +/, (e) => '&nbsp;'.repeat(e.length));
 
-let estado = null; // el reto que está abierto
+let estado = null;
 
 function abrirReto(reto, opciones) {
   estado = { reto, skill: opciones.skill, hecho: opciones.done, intentos: 0, pistas: 0, usoSolucion: false, resuelto: false, respuesta: () => ({}) };
@@ -105,9 +105,9 @@ function cuerpoPredecir(reto, skill, cuerpo) {
 }
 
 function cuerpoOrdenar(reto, skill, cuerpo) {
-  const todas = reto.lines.concat(skill >= 2 ? reto.extra : []); // en modo experto hay tarjetas de más
-  let banco = mezclar(todas.map((_, i) => i)); // tarjetas disponibles
-  let programa = []; // tarjetas ya colocadas, en orden
+  const todas = reto.lines.concat(skill >= 2 ? reto.extra : []);
+  let banco = mezclar(todas.map((_, i) => i));
+  let programa = [];
   cuerpo.innerHTML = `<div class="ordenar">
       <div class="zone"><div class="label">Tarjetas disponibles <small>(toca una para usarla)</small></div><div class="bank" id="bank"></div></div>
       <div class="zone"><div class="label">Tu programa <small>(arrastra o usa ▲ ▼ para ordenar)</small></div><div class="prog" id="prog"></div></div>
@@ -120,13 +120,13 @@ function cuerpoOrdenar(reto, skill, cuerpo) {
     document.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => { banco.push(programa.splice(+b.dataset.rm, 1)[0]); dibujar(); }; });
     document.querySelectorAll('[data-up]').forEach((b) => { b.onclick = () => { mover(+b.dataset.up, -1); }; });
     document.querySelectorAll('[data-dn]').forEach((b) => { b.onclick = () => { mover(+b.dataset.dn, 1); }; });
-    document.querySelectorAll('.inprog').forEach((tarjeta) => { // arrastrar y soltar
+    document.querySelectorAll('.inprog').forEach((tarjeta) => {
       tarjeta.ondragstart = () => { arrastrando = +tarjeta.dataset.k; };
       tarjeta.ondragover = (e) => e.preventDefault();
       tarjeta.ondrop = (e) => { e.preventDefault(); programa.splice(+tarjeta.dataset.k, 0, programa.splice(arrastrando, 1)[0]); dibujar(); };
     });
   };
-  const mover = (k, salto) => { // intercambia una tarjeta con su vecina
+  const mover = (k, salto) => {
     if (k + salto < 0 || k + salto >= programa.length) return;
     [programa[k], programa[k + salto]] = [programa[k + salto], programa[k]];
     dibujar();
@@ -142,7 +142,7 @@ function cuerpoEscribir(reto, skill, cuerpo) {
   const editor = $('#ed');
   editor.value = inicio;
   editor.rows = Math.max(7, Math.min(11, inicio.split('\n').length + 2));
-  editor.onkeydown = (e) => { // la tecla Tab escribe 4 espacios
+  editor.onkeydown = (e) => {
     if (e.key !== 'Tab') return;
     e.preventDefault();
     const pos = editor.selectionStart;
@@ -161,7 +161,7 @@ function comprobar() {
   const mensaje = $('.cfeedback'), consola = $('#out');
   estado.intentos++;
 
-  if (consola) { // lo que imprimió el programa (o el error)
+  if (consola) {
     const salida = r.output ? String(r.output) : '';
     consola.classList.remove('hidden');
     consola.innerHTML = r.error
@@ -185,7 +185,7 @@ function comprobar() {
     Sound.play('bad');
     mensaje.className = 'cfeedback bad';
     mensaje.innerHTML = `<div class="big">✖ Todavía no. <span class="muted">¡Sin penalización, vuelve a intentarlo!</span></div><div class="msg">${esc(r.message || '').replace(/«([^»]+)»/g, '<code>$1</code>')}</div>${listaCasos}`;
-    if (estado.intentos >= 3 && estado.pistas === 0) darPista(); // al tercer fallo se ofrece una pista sola
+    if (estado.intentos >= 3 && estado.pistas === 0) darPista();
     else if (estado.intentos >= 2) $('#hintBtn').classList.add('pulse');
     const ventana = $('.cpanel');
     ventana.classList.remove('shake'); void ventana.offsetWidth; ventana.classList.add('shake');
@@ -196,7 +196,7 @@ function darPista() {
   if (!estado || estado.resuelto || estado.pistas >= 3) return;
   const { reto } = estado, n = estado.pistas++;
   let html = `<div class="hint"><b>Pista ${n + 1}:</b> ${reto.hints[n]}</div>`;
-  if (n === 2) { // la tercera pista enseña la solución
+  if (n === 2) {
     estado.usoSolucion = true;
     const solucion = reto.type === 'escribir' ? reto.solution : reto.type === 'ordenar' ? reto.solution.join('\n') : reto.type === 'completar' ? reto.code.replace(BLANK, reto.solution) : '';
     if (solucion) html += `<pre class="code sol">${resaltar(solucion)}</pre><div class="muted">Esta es la solución. Escríbela tú mismo para practicar.</div>`;
@@ -209,4 +209,3 @@ function darPista() {
 }
 
 const ChallengeUI = { open: abrirReto, hl: resaltar };
-

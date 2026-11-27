@@ -35,7 +35,7 @@ function fondo() {
   const cielo = c.createLinearGradient(0, 0, 0, ALTO);
   cielo.addColorStop(0, tema.sky1); cielo.addColorStop(1, tema.sky2);
   c.fillStyle = cielo; c.fillRect(0, 0, ANCHO, ALTO);
-  const desfase = G.cam.x * 0.25; // los edificios lejanos se mueven más lento
+  const desfase = G.cam.x * 0.25;
   for (let i = -1; i < 16; i++) {
     const n = Math.floor(desfase / 70) + i, x = n * 70 - desfase;
     const alto = 110 + (((n * 7919) % 11) + 11) % 11 * 17;
@@ -56,14 +56,14 @@ function dibujarMapa() {
   for (let ty = 0; ty < G.Hh; ty++) {
     for (let tx = desde; tx <= hasta; tx++) {
       const c = G.grid[ty][tx], x = tx * T, y = ty * T;
-      if (c === '#' && G.gate.has(ty * 10000 + tx)) { // puerta del jefe: barrera láser
+      if (c === '#' && G.gate.has(ty * 10000 + tx)) {
         rect(x, y, T, T, 'rgba(255,60,90,0.18)');
         rect(x + 12, y, 8, T, `rgba(255,90,120,${0.5 + 0.3 * Math.sin(G.time * 8 + ty)})`);
       } else if (c === '#') {
         rect(x, y, T, T, tema.tile);
         rect(x, y + T - 2, T, 2, 'rgba(0,0,0,0.22)');
         rect(x + T - 2, y, 2, T, 'rgba(0,0,0,0.22)');
-        if (!G.grid[ty - 1] || G.grid[ty - 1][tx] !== '#') rect(x, y, T, 4, tema.tileTop); // borde brillante arriba
+        if (!G.grid[ty - 1] || G.grid[ty - 1][tx] !== '#') rect(x, y, T, 4, tema.tileTop);
       } else if (c === '=') {
         rect(x, y, T, 6, tema.tileTop);
         rect(x, y + 6, T, 3, 'rgba(0,0,0,0.35)');
@@ -77,7 +77,7 @@ function dibujarMapa() {
 
 function dibujarObjetos() {
   const c = G.ctx, tema = G.world.theme, p = G.p;
-  for (const s of G.signs) { // carteles con globo de texto cuando te acercas
+  for (const s of G.signs) {
     rect(s.x + 14, s.y - 16, 4, 16, '#6b4f2a');
     redondo(s.x + 3, s.y - 34, 26, 18, 3, '#c9a15c');
     texto('i', s.x + 14, s.y - 21, '#5a3d17', 'bold 12px monospace');
@@ -114,7 +114,7 @@ function dibujarTerminal(t) {
   if (t.solved) texto('✓', t.x + 10, t.y + 25, '#7dff9b', 'bold 14px monospace');
   else texto(Math.floor(G.time * 2) % 2 ? '>_' : '> ', t.x + 8, t.y + 24, color, 'bold 14px monospace');
   if (t.boss && !t.solved) texto('!', t.x + 14, t.y + 2, '#ff5d73', 'bold 14px monospace');
-  if (t === G.nearTerminal) { // aviso «[E] Hackear terminal»
+  if (t === G.nearTerminal) {
     const mensaje = t.solved ? 'Terminal hackeada ✓' : '[E] Hackear terminal';
     c.font = 'bold 13px ' + SANS;
     const w = c.measureText(mensaje).width + 18;
@@ -137,16 +137,16 @@ function dibujarPortal() {
 
 function dibujarJugador() {
   const c = G.ctx, p = G.p;
-  if (p.inv > 0 && Math.floor(G.time * 20) % 2 === 0 && p.dashT <= 0) return; // parpadea al recibir daño
+  if (p.inv > 0 && Math.floor(G.time * 20) % 2 === 0 && p.dashT <= 0) return;
   const cx = p.x + p.w / 2, pies = p.y + p.h;
-  const paso = p.onGround && Math.abs(p.vx) > 25 ? Math.sin(p.anim * 16) * 4 : 0; // piernas al correr
+  const paso = p.onGround && Math.abs(p.vx) > 25 ? Math.sin(p.anim * 16) * 4 : 0;
   c.save(); c.translate(cx, pies); c.scale(p.face, 1);
-  if (p.dashT > 0) for (let i = 1; i <= 3; i++) rect(-10 - i * 12, -26, 18, 22, 'rgba(153,255,255,0.35)'); // estela del dash
-  rect(-7 + paso, -8, 5, 8, '#243a55'); rect(2 - paso, -8, 5, 8, '#243a55'); // piernas
-  redondo(-9, -21, 18, 15, 4, '#5ad1ff'); rect(-3, -17, 6, 4, '#ffd36b'); // cuerpo
-  redondo(-8, -30, 16, 11, 4, '#8ae2ff'); redondo(-6, -28, 12, 6, 2, '#0b1d33'); // cabeza y visor
-  rect(-5, -27, 3, 3, escudoActivo() ? '#ff9' : '#7dffb0'); rect(0, -27, 3, 3, escudoActivo() ? '#ff9' : '#7dffb0'); // ojos
-  rect(-1, -34, 2, 5, '#8ae2ff'); rect(-2, -37, 4, 4, Math.floor(G.time * 3) % 2 ? '#ff5d73' : '#7a2634'); // antena
+  if (p.dashT > 0) for (let i = 1; i <= 3; i++) rect(-10 - i * 12, -26, 18, 22, 'rgba(153,255,255,0.35)');
+  rect(-7 + paso, -8, 5, 8, '#243a55'); rect(2 - paso, -8, 5, 8, '#243a55');
+  redondo(-9, -21, 18, 15, 4, '#5ad1ff'); rect(-3, -17, 6, 4, '#ffd36b');
+  redondo(-8, -30, 16, 11, 4, '#8ae2ff'); redondo(-6, -28, 12, 6, 2, '#0b1d33');
+  rect(-5, -27, 3, 3, escudoActivo() ? '#ff9' : '#7dffb0'); rect(0, -27, 3, 3, escudoActivo() ? '#ff9' : '#7dffb0');
+  rect(-1, -34, 2, 5, '#8ae2ff'); rect(-2, -37, 4, 4, Math.floor(G.time * 3) % 2 ? '#ff5d73' : '#7a2634');
   c.restore();
   const arma = armaActual();
   c.save(); c.translate(cx, pies - 14); c.rotate(p.aim);
@@ -159,12 +159,12 @@ function dibujarJugador() {
 
 function dibujarEnemigo(e) {
   const c = G.ctx, cx = e.x + e.w / 2, cy = e.y + e.h / 2, blanco = e.flash > 0;
-  if (e.dead) { // el bicho-gusano muestra cuánto falta para reaparecer
+  if (e.dead) {
     if (e.type === 'looper' && e.respawn > 0) { texto('↻', e.home.x + 6, e.home.y + 16, 'rgba(157,255,107,0.5)', 'bold 20px monospace'); texto(e.respawn.toFixed(1), e.home.x + 4, e.home.y + 30, 'rgba(157,255,107,0.5)', '11px monospace'); }
     return;
   }
   if (e.type === 'boss') return dibujarJefe(e);
-  if (e.type === 'walker') { // escarabajo rojo
+  if (e.type === 'walker') {
     c.save(); c.translate(cx, e.y + e.h); c.scale(e.dir, 1);
     c.strokeStyle = '#3a1520'; c.lineWidth = 2;
     for (let i = -1; i <= 1; i++) { c.beginPath(); c.moveTo(i * 7, -6); c.lineTo(i * 7 + Math.sin(e.t * 12) * 3 * (i % 2 ? 1 : -1), 0); c.stroke(); }
@@ -172,18 +172,18 @@ function dibujarEnemigo(e) {
     rect(-13, -11, 26, 5, blanco ? '#fff' : '#d1495b'); rect(6, -13, 5, 5, '#fff'); rect(9, -12, 2, 3, '#111');
     c.restore();
     texto('bug', cx - 9, e.y - 2, 'rgba(255,255,255,0.6)', 'bold 9px monospace');
-  } else if (e.type === 'looper') { // gusano verde
+  } else if (e.type === 'looper') {
     for (let i = 4; i >= 0; i--) circulo(e.x + (e.dir > 0 ? i * 6 : e.w - 8 - i * 6) + 4, e.y + e.h - 8 + Math.sin(e.t * 8 + i) * 3, i ? 5.5 : 7, blanco ? '#fff' : i ? '#3fa028' : '#58c93a');
     rect(e.x + (e.dir > 0 ? 9 : e.w - 11), e.y + e.h - 14, 4, 4, '#fff');
     texto('∞', cx - 4, e.y - 3, '#9dff6b', 'bold 11px monospace');
-  } else if (e.type === 'flyer') { // fantasma «null»
+  } else if (e.type === 'flyer') {
     c.globalAlpha = blanco ? 1 : 0.88; c.fillStyle = blanco ? '#fff' : '#d8ecff';
     c.beginPath(); c.arc(cx, cy - 2, 12, Math.PI, 0); c.lineTo(cx + 12, cy + 12);
     for (let i = 0; i < 4; i++) c.lineTo(cx + 12 - (i + 1) * 6, cy + (i % 2 ? 12 : 6));
     c.fill(); c.globalAlpha = 1;
     rect(cx - 7 + e.dir * 2, cy - 6, 4, 6, '#16233a'); rect(cx + 2 + e.dir * 2, cy - 6, 4, 6, '#16233a');
     texto('null', cx - 9, cy + 6, 'rgba(30,50,80,0.8)', 'bold 9px monospace');
-  } else if (e.type === 'shooter') { // torreta «ERR»
+  } else if (e.type === 'shooter') {
     rect(e.x, e.y + 14, e.w, 14, '#3a4252');
     circulo(cx, e.y + 14, 12, blanco ? '#fff' : '#566178');
     c.save(); c.translate(cx, e.y + 10); c.rotate(Math.atan2(G.p.y + 14 - e.y - 8, G.p.x + 10 - cx)); rect(0, -3, 16, 6, '#2a303d'); c.restore();
@@ -201,12 +201,12 @@ function dibujarJefe(b) {
   redondo(-20, -4, 40, 26, 6, 'rgba(0,0,0,0.28)');
   c.fillStyle = color;
   for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(i * 10 - 5, -26); c.lineTo(i * 10, -37 + Math.abs(i) * 3); c.lineTo(i * 10 + 5, -26); c.fill(); }
-  rect(-16, -18, 12, 9, '#fff'); rect(4, -18, 12, 9, '#fff'); // ojos
+  rect(-16, -18, 12, 9, '#fff'); rect(4, -18, 12, 9, '#fff');
   rect(-12 + b.dir * 2, -17, 5, 7, '#111'); rect(8 + b.dir * 2, -17, 5, 7, '#111');
-  c.strokeStyle = '#111'; c.lineWidth = 3; c.beginPath(); c.moveTo(-18, -22); c.lineTo(-4, -16); c.moveTo(18, -22); c.lineTo(4, -16); c.stroke(); // cejas
+  c.strokeStyle = '#111'; c.lineWidth = 3; c.beginPath(); c.moveTo(-18, -22); c.lineTo(-4, -16); c.moveTo(18, -22); c.lineTo(4, -16); c.stroke();
   texto({ var: 'x = ?', cond: 'if ?', loop: '∞', func: 'f()' }[b.style], 0, 14, b.color, 'bold 15px Consolas, monospace', 'center');
   c.restore();
-  if (b.shield) { // el escudo se rompe hackeando la terminal
+  if (b.shield) {
     c.strokeStyle = `rgba(110,200,255,${0.45 + 0.25 * Math.sin(G.time * 6)})`; c.lineWidth = 4;
     c.beginPath(); c.arc(cx, cy, 46, 0, Math.PI * 2); c.stroke();
     c.fillStyle = 'rgba(110,200,255,0.15)'; c.fill();
@@ -229,7 +229,7 @@ function dibujarEfectos() {
   const c = G.ctx;
   for (const q of G.parts) { c.globalAlpha = clamp(q.life / q.max, 0, 1); rect(q.x - q.size / 2, q.y - q.size / 2, q.size, q.size, q.color); }
   c.globalAlpha = 1;
-  for (const q of G.pops) { // números de daño y avisos pequeños
+  for (const q of G.pops) {
     c.globalAlpha = clamp(q.t / 0.5, 0, 1);
     texto(q.text, q.x + 1, q.y + 1, '#000', (q.big ? 'bold 17px ' : 'bold 13px ') + SANS);
     texto(q.text, q.x, q.y, q.color, (q.big ? 'bold 17px ' : 'bold 13px ') + SANS);
@@ -295,4 +295,3 @@ function dibujarHud() {
   if (p.dead) { rect(0, 0, ANCHO, ALTO, 'rgba(80,0,10,0.35)'); texto('💥 ¡Bug aplastado!', ANCHO / 2, ALTO / 2, '#fff', 'bold 34px ' + SANS, 'center'); }
   if (p.inv > 0.7) rect(0, 0, ANCHO, ALTO, `rgba(255,0,0,${(p.inv - 0.7) * 0.5})`);
 }
-

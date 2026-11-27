@@ -1,5 +1,5 @@
-const T = 32; // tamaño de una casilla
-const ANCHO = 960, ALTO = 544; // tamaño de la pantalla
+const T = 32;
+const ANCHO = 960, ALTO = 544;
 const GRAVEDAD = 1500, VELOCIDAD = 215, SALTO = 585;
 
 const DIFICULTAD = {
@@ -45,17 +45,17 @@ const pulsada = (...teclas) => teclas.some((t) => G.pressed.has(t));
 
 const G = {
   settings: { action: 'normal', code: 0, assist: false, shake: true },
-  solved: new Set(), // retos resueltos
-  adapt: 0, // sube si el jugador va bien, baja si necesita ayuda
-  state: 'idle', // idle | play | challenge | complete
-  ts: 1, // velocidad del tiempo (baja mientras se hackea)
+  solved: new Set(),
+  adapt: 0,
+  state: 'idle',
+  ts: 1,
   time: 0, acc: 0, last: 0, shake: 0, paused: false,
   keys: new Set(), pressed: new Set(),
   mouse: { x: ANCHO / 2, y: ALTO / 2, down: false, rdown: false },
   aimMode: 'mouse',
   cam: { x: 0, y: 0 },
   toasts: [],
-  hooks: {}, // lo que la aplicación nos presta: openChallenge, saveProgress, onComplete
+  hooks: {},
 };
 G.powers = computePowers(G.solved);
 G.canvas = document.getElementById('game');
@@ -114,7 +114,7 @@ G.start = function (indice) {
       const c = G.grid[y][x];
       if (!'PTbCEwflsBoah'.includes(c)) continue;
       G.grid[y][x] = '.';
-      const px = x * T, suelo = (y + 1) * T; // posición y borde inferior de la casilla
+      const px = x * T, suelo = (y + 1) * T;
       if (c === 'P') G.start0 = { x: px + 6, y: suelo - 28 };
       else if (c === 'T' || c === 'b') {
         const id = c === 'T' ? idsTerminal.shift() : idsSecretos.shift();
@@ -156,7 +156,7 @@ function crearJefe(x, suelo) {
 }
 
 G.tileAt = function (tx, ty) {
-  if (tx < 0 || tx >= G.W) return '#'; // los lados del mapa son paredes
+  if (tx < 0 || tx >= G.W) return '#';
   if (ty < 0 || ty >= G.Hh) return '.';
   return G.grid[ty][tx];
 };
@@ -204,7 +204,7 @@ G.frame = function (ahora) {
   G.last = ahora;
   if (!G.paused && G.state !== 'idle') {
     G.acc += real;
-    for (let n = 0; G.acc >= 1 / 60 && n < 5; n++) { G.update(1 / 60); G.acc -= 1 / 60; } // pasos de tiempo fijos
+    for (let n = 0; G.acc >= 1 / 60 && n < 5; n++) { G.update(1 / 60); G.acc -= 1 / 60; }
   }
   if (G.state !== 'idle') G.render();
 };
@@ -260,12 +260,12 @@ function actualizarJugador(dt) {
   const dir = (mantenida('KeyD', 'ArrowRight') ? 1 : 0) - (mantenida('KeyA', 'ArrowLeft') ? 1 : 0);
   const saltoMantenido = mantenida('KeyW', 'ArrowUp', 'Space'), saltoPulsado = pulsada('KeyW', 'ArrowUp', 'Space');
 
-  if (p.onGround) { p.coyote = 0.1; p.djUsed = false; } else p.coyote -= dt; // «coyote»: se puede saltar un instante tras salir del borde
-  p.jumpBuf = saltoPulsado ? 0.12 : p.jumpBuf - dt; // se recuerda el salto pulsado un instante antes de aterrizar
+  if (p.onGround) { p.coyote = 0.1; p.djUsed = false; } else p.coyote -= dt;
+  p.jumpBuf = saltoPulsado ? 0.12 : p.jumpBuf - dt;
   p.inv = Math.max(0, p.inv - dt); p.shootCd = Math.max(0, p.shootCd - dt);
   p.dashCd = Math.max(0, p.dashCd - dt); p.dropT = Math.max(0, p.dropT - dt); p.anim += dt;
 
-  if (p.dashT > 0) { // durante el dash no hay gravedad
+  if (p.dashT > 0) {
     p.dashT -= dt; p.vy = 0;
     if (Math.random() < 0.6) G.parts.push({ x: p.x + 10, y: p.y + 14, vx: 0, vy: 0, life: 0.25, max: 0.25, color: '#9ff', size: 6, grav: 0 });
     if (p.dashT <= 0) p.vx *= 0.35;
@@ -276,11 +276,11 @@ function actualizarJugador(dt) {
     if (p.jumpBuf > 0 && p.coyote > 0) {
       p.vy = -SALTO; p.jumpBuf = 0; p.coyote = 0; Sound.play('jump');
       chispas(p.x + 10, p.y + 28, '#9bd', 5, 90, 200);
-    } else if (saltoPulsado && !p.onGround && pw.doubleJump && !p.djUsed) { // doble salto
+    } else if (saltoPulsado && !p.onGround && pw.doubleJump && !p.djUsed) {
       p.vy = -SALTO * 0.92; p.djUsed = true; Sound.play('djump');
       chispas(p.x + 10, p.y + 28, '#ffd36b', 10, 140, 100);
     }
-    if (!saltoMantenido && p.vy < -230) p.vy = -230; // soltar el botón = salto más corto
+    if (!saltoMantenido && p.vy < -230) p.vy = -230;
     if (pulsada('KeyS', 'ArrowDown') && p.onGround && G.tileAt(Math.floor((p.x + p.w / 2) / T), Math.floor((p.y + p.h + 1) / T)) === '=') { p.dropT = 0.22; p.y += 2; }
   }
 
@@ -296,7 +296,7 @@ function actualizarJugador(dt) {
   if (pw.energyMax) p.energy = Math.min(pw.energyMax, p.energy + 7 * dt);
 
   mover(p, dt);
-  if (p.y > G.Hh * T + 60) matarJugador(); // cayó al vacío
+  if (p.y > G.Hh * T + 60) matarJugador();
   for (let ty = Math.floor(p.y / T); ty <= Math.floor((p.y + p.h) / T); ty++) {
     for (let tx = Math.floor(p.x / T); tx <= Math.floor((p.x + p.w) / T); tx++) {
       if (G.tileAt(tx, ty) === '^' && choca(p, { x: tx * T + 4, y: ty * T + 14, w: 24, h: 18 })) { herirJugador(20, tx * T + 16); if (!p.dead) p.vy = -330; }
@@ -319,7 +319,7 @@ function disparar() {
     return;
   }
   p.ammo -= arma.coste; p.shootCd = arma.cd;
-  if (nombre === 'escopeta') { // 5 perdigones en abanico
+  if (nombre === 'escopeta') {
     for (let i = -2; i <= 2; i++) crearBala(p.aim + i * 0.13 + azar(-0.03, 0.03), arma.vel * azar(0.9, 1.1), arma.dano, arma.vida, 'pellet');
     Sound.play('shotgun'); temblor(3); p.vx -= Math.cos(p.aim) * 60;
   } else { crearBala(p.aim, arma.vel, arma.dano, arma.vida, nombre); Sound.play(nombre === 'rifle' ? 'rifle' : 'shoot'); }
@@ -344,7 +344,7 @@ function herirJugador(dano, desdeX) {
   let d = dano * G.act.dmg * (G.settings.assist ? 0.3 : 1);
   if (escudoActivo()) { d *= 0.5; Sound.play('shield'); }
   p.hp -= d; p.inv = 1;
-  p.vx = (desdeX < p.x + p.w / 2 ? 1 : -1) * 220; p.vy = -260; // empujón
+  p.vx = (desdeX < p.x + p.w / 2 ? 1 : -1) * 220; p.vy = -260;
   popup(p.x + 10, p.y - 4, '-' + Math.ceil(d), '#ff6b6b');
   chispas(p.x + 10, p.y + 14, '#ff6b6b', 8, 160);
   Sound.play('hurt'); temblor(6);
@@ -370,7 +370,7 @@ function actualizarEnemigos(dt) {
   const p = G.p;
   for (const e of G.enemies) {
     if (e.type === 'boss') { actualizarJefe(e, dt); continue; }
-    if (e.dead) { // los bichos-gusano reaparecen hasta que el jugador «rompe el bucle»
+    if (e.dead) {
       if (e.type === 'looper' && !G.loopBroken && e.respawn > 0 && (e.respawn -= dt) <= 0) {
         Object.assign(e, { dead: false, hp: e.maxhp, x: e.home.x, y: e.home.y, vx: 0, vy: 0 });
         chispas(e.x + 15, e.y + 10, '#8f8', 10, 120);
@@ -398,7 +398,7 @@ function actualizarEnemigos(dt) {
     } else if (e.type === 'shooter') {
       e.cd -= dt;
       const enRango = Math.abs(px - ex) < 440 && Math.abs(py - ey) < 240 && !p.dead;
-      e.tele = enRango && e.cd < 0.35 ? e.cd : 0; // se ilumina antes de disparar
+      e.tele = enRango && e.cd < 0.35 ? e.cd : 0;
       if (enRango && e.cd <= 0) {
         e.cd = 2.1 / G.act.spd;
         const ang = Math.atan2(py - ey, px - ex);
@@ -413,7 +413,7 @@ function actualizarEnemigos(dt) {
 
 G.damageEnemy = function (e, dano, critico) {
   if (e.dead) return;
-  if (e.type === 'boss' && (e.shield || !e.active)) { // el escudo del jefe no recibe daño
+  if (e.type === 'boss' && (e.shield || !e.active)) {
     if (G.time - (e.avisoEscudo || -9) > 1.4) { popup(e.x + e.w / 2, e.y - 6, e.active ? '¡Escudo! Hackea la terminal' : '…', '#9cf'); e.avisoEscudo = G.time; }
     Sound.play('shield'); chispas(e.x + e.w / 2, e.y + e.h / 2, '#6cf', 3, 100, 0);
     return;
@@ -429,14 +429,14 @@ function matarEnemigo(e) {
   Sound.play('kill'); temblor(4);
   if (e.type === 'looper' && !G.loopBroken) e.respawn = 4.5;
   if (e.type === 'boss') return;
-  const r = Math.random(); // a veces deja munición o un botiquín
+  const r = Math.random();
   if (r < 0.4) G.pickups.push({ t: r < 0.28 ? 'ammo' : 'hp', x: cx - 10, y: e.y + e.h - 18, w: 20, h: r < 0.28 ? 16 : 18, ph: 0 });
 }
 
 function activarArena() {
   const a = G.arena;
   a.active = true;
-  for (let y = 0; y < 14; y++) { G.grid[y][a.x0] = '#'; G.gate.add(y * 10000 + a.x0); } // se cierra la puerta
+  for (let y = 0; y < 14; y++) { G.grid[y][a.x0] = '#'; G.gate.add(y * 10000 + a.x0); }
   G.boss.active = true; G.boss.atk = 1.6;
   G.banner = { t: 2.6, text: G.boss.name, sub: 'JEFE · ' + (G.boss.shield ? 'tiene un escudo: ¡hackea su terminal!' : 'sin escudo') };
   temblor(6);
@@ -469,13 +469,13 @@ function actualizarJefe(b, dt) {
   else { b.dir = px > ex ? 1 : -1; b.vx = (Math.abs(px - ex) > 230 ? b.dir : -b.dir * 0.4) * 70 * vel; }
   if (b.hop <= 0 && b.onGround) { b.vy = -520; b.hop = azar(4, 6); }
 
-  if (b.style === 'var' && b.atk <= 0) { b.atk = 1.7 / vel; bala(hacia, 190, '#ff7a90'); } // una bola
-  if (b.style === 'cond' && b.atk <= 0) { b.atk = 2 / vel; [-1, 0, 1].forEach((i) => bala(hacia + i * 0.32, 185, '#ffb347')); } // 3 balas en abanico
-  if (b.style === 'func' && b.atk <= 0) { // embestida o abanico de 5
+  if (b.style === 'var' && b.atk <= 0) { b.atk = 1.7 / vel; bala(hacia, 190, '#ff7a90'); }
+  if (b.style === 'cond' && b.atk <= 0) { b.atk = 2 / vel; [-1, 0, 1].forEach((i) => bala(hacia + i * 0.32, 185, '#ffb347')); }
+  if (b.style === 'func' && b.atk <= 0) {
     b.atk = 3.2 / vel;
     if (Math.random() < 0.5 && b.onGround) b.tele = 0.6; else [-2, -1, 0, 1, 2].forEach((i) => bala(hacia + i * 0.26, 190, '#d7a2ff'));
   }
-  if (b.style === 'loop') { // ráfaga de 3 y gusanos que reaparecen
+  if (b.style === 'loop') {
     if (b.atk <= 0) { b.atk = 2.6 / vel; b.burst = 3; b.burstT = 0; }
     if (b.burst > 0 && (b.burstT -= dt) <= 0) { b.burstT = 0.22; b.burst--; bala(hacia, 230, '#9dff6b'); }
     if ((b.spawnT -= dt) <= 0 && G.enemies.filter((e) => e.delJefe && !e.dead).length < 2) {
@@ -571,7 +571,7 @@ function actualizarEfectos(dt) {
 function moverCamara(dt) {
   const p = G.p;
   let meta = p.x + p.w / 2 - ANCHO / 2 + p.face * 40 + clamp(p.vx, -200, 200) * 0.15;
-  if (G.arena && G.arena.active && !G.bossDead) meta = ((G.arena.x0 + G.arena.x1) * T) / 2 - ANCHO / 2; // en la arena la cámara se queda quieta
+  if (G.arena && G.arena.active && !G.bossDead) meta = ((G.arena.x0 + G.arena.x1) * T) / 2 - ANCHO / 2;
   meta = clamp(meta, 0, Math.max(0, G.levelW - ANCHO));
   G.cam.x += (meta - G.cam.x) * Math.min(1, dt * 7);
 }
@@ -587,7 +587,7 @@ G.effectiveSkill = () => clamp(G.settings.code + (G.adapt >= 2 ? 1 : G.adapt <= 
 
 G.openChallenge = function (terminal) {
   G.state = 'challenge';
-  G.ts = G.settings.assist ? 0 : 0.15; // el juego se ralentiza (o se pausa) mientras se hackea
+  G.ts = G.settings.assist ? 0 : 0.15;
   Sound.play('terminal');
   G.hooks.openChallenge(terminal.ch, {
     skill: G.effectiveSkill(), world: G.world,
@@ -618,9 +618,9 @@ G.onSolved = function (t, r) {
   else if (POWER_TEXT[t.id]) {
     aviso('✔ Instalado: ' + POWER_TEXT[t.id][0], '#7dff9b');
     aviso(POWER_TEXT[t.id][1], '#cfe');
-    if (t.id === 'w3b') { G.loopBroken = true; G.enemies.forEach((e) => { e.respawn = 0; }); } // ¡bucle roto!
+    if (t.id === 'w3b') { G.loopBroken = true; G.enemies.forEach((e) => { e.respawn = 0; }); }
   }
-  if (t.boss && G.boss) { // al hackear la terminal del jefe se rompe su escudo
+  if (t.boss && G.boss) {
     G.boss.shield = false;
     chispas(G.boss.x + 26, G.boss.y + 27, '#6cf', 40, 320, 0);
     Sound.play('boom'); aviso('¡Escudo del jefe roto! ¡Dispárale!', '#ffd36b');
@@ -642,4 +642,3 @@ G.completeLevel = function () {
   };
   if (G.hooks.onComplete) G.hooks.onComplete(G.report);
 };
-

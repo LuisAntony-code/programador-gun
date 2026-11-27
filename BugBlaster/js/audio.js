@@ -61,4 +61,3 @@ const Sound = {
   setVolume(v) { volumen = v; },
   setMuted(m) { silencio = !!m; },
 };
-

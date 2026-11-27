@@ -197,7 +197,7 @@ function revisarCodigo(reto, codigo) {
   const results = [];
   let primerError = null, primeraSalida = '';
   reto.tests.forEach((prueba, i) => {
-    const antes = prueba.prelude || ''; // código previo, por ejemplo: vida = 20
+    const antes = prueba.prelude || '';
     const r = Py.run(antes + codigo, { lineOffset: antes.split('\n').length - 1 });
     if (i === 0) primeraSalida = r.output;
     let resultado;
@@ -205,7 +205,7 @@ function revisarCodigo(reto, codigo) {
       resultado = { ok: false, label: prueba.label, got: friendlyError(r.error), isError: true };
       primerError = primerError || r.error;
     } else if (prueba.call !== undefined) {
-      const ev = r.evalExpr(prueba.call); // por ejemplo: danio(10, True)
+      const ev = r.evalExpr(prueba.call);
       resultado = { ok: ev.ok && ev.value === prueba.expect, label: prueba.label, got: ev.ok ? ev.value : friendlyError(ev.error), want: prueba.expect, isError: !ev.ok };
       if (!ev.ok) primerError = primerError || ev.error;
     } else {
@@ -253,4 +253,3 @@ function solutionSubmission(reto) {
 
 const Challenges = { LIST, byId, validate, expectedOutput, starterFor, solutionSubmission, friendlyError, normOut: limpiar, BLANK };
 if (typeof module !== 'undefined') module.exports = Challenges;
-

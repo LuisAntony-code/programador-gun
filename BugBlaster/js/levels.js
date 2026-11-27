@@ -1,5 +1,5 @@
 const FILAS = 17;
-const SUELO = 14; // fila donde empieza el suelo
+const SUELO = 14;
 
 function build(ancho, dibujar) {
   const mapa = Array.from({ length: FILAS }, () => Array(ancho).fill('.'));
@@ -10,11 +10,11 @@ function build(ancho, dibujar) {
   };
   const b = {
     ground: (x, w) => rellenar(x, SUELO, w, FILAS, '#'),
-    carve: (x, w) => rellenar(x, SUELO, w, FILAS, '.'),          // hueco en el suelo
+    carve: (x, w) => rellenar(x, SUELO, w, FILAS, '.'),
     block: (x, fila, w, h = 1) => rellenar(x, fila, w, h, '#'),
-    plat: (x, fila, w) => rellenar(x, fila, w, 1, '='),          // plataforma que se cruza desde abajo
+    plat: (x, fila, w) => rellenar(x, fila, w, 1, '='),
     spikes: (x, w) => rellenar(x, SUELO - 1, w, 1, '^'),
-    ent: (c, x, fila = SUELO - 1) => rellenar(x, fila, 1, 1, c), // un personaje u objeto
+    ent: (c, x, fila = SUELO - 1) => rellenar(x, fila, 1, 1, c),
     sign: (x, fila, text) => carteles.push({ x, row: fila, text }),
     arena: (x0, w) => { arena = { x0, x1: x0 + w }; rellenar(x0 + w, 0, 1, SUELO, '#'); },
   };
@@ -157,4 +157,3 @@ const WORLDS = [
 
 const Levels = { WORLDS, H: FILAS, GROUND: SUELO };
 if (typeof module !== 'undefined') module.exports = Levels;
-
