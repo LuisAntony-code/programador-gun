@@ -11,7 +11,6 @@
 
 Abre `BugBlaster/index.html` en un navegador (Chrome, Edge, Firefox o Safari). No necesita internet ni servidor.
 
-Opcional: `cd BugBlaster && python3 -m http.server 8000` y abre <http://localhost:8000>.
 
 ## Más información
 
