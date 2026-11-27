@@ -4,7 +4,7 @@ Juego 2D para aprender Python: corres, saltas y disparas, y resuelves retos de c
 
 ## Jugar
 
-Abre `BugBlaster/index.html` en el navegador.
+Abre BugBlaster/index.html` en el navegador.
 
 | Tecla | Acción |
 |---|---|
