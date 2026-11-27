@@ -1,0 +1,4 @@
+node_modules/
+.DS_Store
+# Imágenes del informe (se regeneran con BugBlaster/tools)
+BugBlaster/docs/img/
